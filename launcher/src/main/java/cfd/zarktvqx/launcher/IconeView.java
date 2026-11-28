@@ -80,6 +80,19 @@ public class IconeView extends View {
                 c.drawLine(cx, cy - m * 0.28f, cx, cy + m * 0.28f, p);
                 break;
             }
+            case "wifi": {
+                // ondas de Wi-Fi + ponto embaixo
+                p.setStyle(Paint.Style.STROKE);
+                float baseY = cy + m * 0.26f;
+                float[] raios = {0.40f, 0.27f, 0.14f};
+                for (float rr : raios) {
+                    r.set(cx - m * rr, baseY - m * rr, cx + m * rr, baseY + m * rr);
+                    c.drawArc(r, 225, 90, false, p);
+                }
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx, baseY, m * 0.055f, p);
+                break;
+            }
             default: { // todos os apps: grade 3x3
                 p.setStyle(Paint.Style.FILL);
                 float t = m * 0.16f, g = m * 0.1f, ini = cx - (t * 3 + g * 2) / 2;

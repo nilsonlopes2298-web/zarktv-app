@@ -55,6 +55,9 @@ public class HomeActivity extends Activity {
     private JSONArray banners = new JSONArray();
     private int bannerAtual = 0;
     private String avisoVisto;
+    private android.animation.ObjectAnimator zoomFundo; // leve zoom contínuo na arte (dá vida)
+    private LinearLayout textosBanner;                   // bloco de textos para animar a entrada
+    private boolean boxFraca;                            // box lenta (1 GB/poucos núcleos): desliga animações
 
     private final BroadcastReceiver mudou = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -67,6 +70,7 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.iniciar(this);
+        boxFraca = detectarBoxFraca();
         avisoVisto = Box.prefs(this).getString("aviso_visto", "");
         montar();
         Despertador.agendar(this);
@@ -99,6 +103,7 @@ public class HomeActivity extends Activity {
         super.onPause();
         try { unregisterReceiver(mudou); } catch (Exception ignored) {}
         relogio.removeCallbacksAndMessages(null);
+        if (zoomFundo != null) { zoomFundo.cancel(); zoomFundo = null; }
     }
 
     @Override
@@ -132,11 +137,21 @@ public class HomeActivity extends Activity {
         View perfil = topoIcone("perfil", new Runnable() {
             @Override public void run() { startActivity(new Intent(HomeActivity.this, EntrarActivity.class)); }
         });
+        // Atalho direto para o Wi-Fi (a pessoa clica e já cai na tela de redes)
+        View wifi = topoIcone("wifi", new Runnable() {
+            @Override public void run() {
+                try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
+                catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } catch (Exception ignored) {}
+                }
+            }
+        });
         View engrenagem = topoIcone("config", new Runnable() {
             @Override public void run() { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} }
         });
         idTopo = engrenagem.getId();
         direita.addView(perfil, iconeTopo());
+        direita.addView(wifi, iconeTopo());
         direita.addView(engrenagem, iconeTopo());
         sinal = new SinalView(this);
         LinearLayout.LayoutParams lsi = new LinearLayout.LayoutParams(Ui.px(44), Ui.px(34));
@@ -185,14 +200,16 @@ public class HomeActivity extends Activity {
         View sombraBaixo = new View(this);
         sombraBaixo.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xF2000000, 0xB3000000, 0x00000000}));
         banner.addView(sombraBaixo, new FrameLayout.LayoutParams(-1, Ui.px(520), Gravity.BOTTOM));
-        LinearLayout textos = new LinearLayout(this);
+        LinearLayout textos = textosBanner = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
         bannerSelo = Ui.texto(this, "", 20, Ui.BRANCO, true);
         bannerSelo.setPadding(Ui.px(20), Ui.px(8), Ui.px(20), Ui.px(8));
         bannerSelo.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 40));
         textos.addView(bannerSelo, new LinearLayout.LayoutParams(-2, -2));
-        bannerTitulo = Ui.texto(this, "", 84, Ui.BRANCO, true);
-        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(Ui.px(1100), -2);
+        bannerTitulo = Ui.texto(this, "", 116, Ui.BRANCO, true);
+        bannerTitulo.setLineSpacing(0, 0.98f);
+        bannerTitulo.setShadowLayer(18f, 0f, Ui.px(4), 0xCC000000); // lê bem por cima de qualquer arte
+        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(Ui.px(1320), -2);
         lt.topMargin = Ui.px(20);
         textos.addView(bannerTitulo, lt);
         bannerSub = Ui.texto(this, "", 28, Ui.CINZA, false);
@@ -553,9 +570,9 @@ public class HomeActivity extends Activity {
         if (banners == null || banners.length() == 0) {
             banners = new JSONArray();
             try {
-                banners.put(new JSONObject().put("selo", "Bem-vindo").put("titulo", "Bem-vindo à sua TV").put("sub", "Canais, filmes e séries em um só lugar.").put("grad", 0));
-                banners.put(new JSONObject().put("selo", "Novidades").put("titulo", "Filmes e séries toda semana").put("sub", "Lançamentos chegando sempre para você.").put("grad", 1));
-                banners.put(new JSONObject().put("selo", "Hoje").put("titulo", "Bom jogo! ⚽").put("sub", "Futebol e esportes ao vivo, do seu jeito.").put("grad", 2));
+                banners.put(new JSONObject().put("selo", "✨ Bem-vindo").put("titulo", "Bem-vindo à ZarkTV").put("sub", "Filmes, séries e canais ao vivo — tudo em um só lugar.").put("grad", 0));
+                banners.put(new JSONObject().put("selo", "🎬 Novidades").put("titulo", "Filmes e séries toda semana").put("sub", "Os maiores lançamentos chegando sempre pra você.").put("grad", 1));
+                banners.put(new JSONObject().put("selo", "⚽ Ao vivo").put("titulo", "Bom jogo!").put("sub", "Futebol e esportes ao vivo, do seu jeito.").put("grad", 2));
             } catch (Exception ignored) {}
         }
         if (bannerAtual >= banners.length()) bannerAtual = 0;
@@ -619,6 +636,53 @@ public class HomeActivity extends Activity {
                 bolinhas.addView(d, l);
             }
         }
+        animarBanner(img.length() > 0);
+    }
+
+    /** Box fraca? (MXQ de 1 GB, poucos núcleos) — aí desligamos animação para deixar fluido. */
+    private boolean detectarBoxFraca() {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            long totalMb = mi.totalMem / (1024L * 1024L); // API 16+
+            int nucleos = Runtime.getRuntime().availableProcessors();
+            return totalMb <= 1300 || nucleos <= 2; // 1 GB ou 1-2 núcleos = fraca
+        } catch (Exception e) { return false; }
+    }
+
+    /** Dá vida ao anúncio: textos entram subindo com fade; a arte de fundo ganha um leve zoom contínuo. */
+    private void animarBanner(boolean temImagem) {
+        if (boxFraca) {
+            // Box lenta: nada de animação. Tudo direto, no lugar, pra rodar liso.
+            if (zoomFundo != null) { zoomFundo.cancel(); zoomFundo = null; }
+            if (textosBanner != null) { textosBanner.setAlpha(1f); textosBanner.setTranslationY(0f); }
+            if (bannerImg != null) { bannerImg.setScaleX(1f); bannerImg.setScaleY(1f); bannerImg.setAlpha(1f); }
+            return;
+        }
+        if (textosBanner != null) {
+            textosBanner.setAlpha(0f);
+            textosBanner.setTranslationY(Ui.px(46));
+            textosBanner.animate().alpha(1f).translationY(0f).setDuration(650).start();
+        }
+        if (zoomFundo != null) { zoomFundo.cancel(); zoomFundo = null; }
+        if (bannerImg == null) return;
+        bannerImg.setScaleX(1f);
+        bannerImg.setScaleY(1f);
+        if (!temImagem) return;
+        // fade na troca da arte
+        bannerImg.setAlpha(0f);
+        bannerImg.animate().alpha(1f).setDuration(600).start();
+        // zoom lento 1.0 -> 1.08 e volta, pra sempre (leve no compositor, ok pra box de 1 GB)
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                bannerImg,
+                android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f),
+                android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f));
+        a.setDuration(18000);
+        a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        a.start();
+        zoomFundo = a;
     }
 
     /** Fundo em degradê para os banners de boas-vindas (leve, sem imagem). */
@@ -652,7 +716,7 @@ public class HomeActivity extends Activity {
             segundos++;
             if (segundos % 8 == 0 && banners.length() > 1 && telaPorCima == null) {
                 bannerAtual = (bannerAtual + 1) % banners.length();
-                mostrarBanner(); // troca seca, sem animação
+                mostrarBanner(); // entra com animação (textos sobem/fade, arte com zoom)
             }
             if (segundos % 15 == 0) atualizarRede();
             relogio.postDelayed(this, 1000);
