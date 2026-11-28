@@ -169,6 +169,42 @@ function sessaoValida(req) {
 
 // ---------- leitura do APK (pacote e versão, sem dependências) ----------------------------
 
+// Baixa um APK de um link (segue encurtadores) e lê pacote/versão. Guarda o APK na biblioteca.
+async function apkDeLink(url, nome) {
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120000), headers: { 'User-Agent': 'Mozilla/5.0 (Android 9; TV Box)' } });
+  if (!r.ok) throw new Error('o link não abriu (HTTP ' + r.status + ')');
+  const tipo = (r.headers.get('content-type') || '').toLowerCase();
+  if (tipo.includes('text/html')) throw new Error('esse link abre uma página, não o APK direto. Use o link que baixa o arquivo .apk, ou o código do Downloader.');
+  const novoId = id(8);
+  const destino = path.join(PASTA_APKS, novoId + '.apk');
+  const hash = crypto.createHash('sha256');
+  const out = fs.createWriteStream(destino, { mode: 0o600 });
+  let tam = 0;
+  try {
+    const reader = r.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      tam += value.length;
+      if (tam > 300 * 1024 * 1024) { out.destroy(); fs.rm(destino, () => {}); throw new Error('APK grande demais (acima de 300 MB)'); }
+      hash.update(value);
+      out.write(Buffer.from(value));
+    }
+    await new Promise((ok, err) => out.end((e) => (e ? err(e) : ok())));
+    const m = lerManifestoApk(destino);
+    if (!pacoteValido(m.pacote)) throw new Error('não consegui ler o app desse link');
+    const apk = { id: novoId, nome: String(nome || m.pacote).replace(/\.apk$/i, '').slice(0, 60), pacote: m.pacote, versao: m.versao, codigo: m.codigo, tamanho: tam, sha256: hash.digest('hex'), criado: agora(), auto: true };
+    const lib = apks();
+    lib.unshift(apk);
+    gravar(ARQ_APKS, lib);
+    return apk;
+  } catch (e) {
+    out.destroy();
+    fs.rm(destino, () => {});
+    throw e;
+  }
+}
+
 function lerManifestoApk(arquivo) {
   const b = fs.readFileSync(arquivo);
   // Zip: acha o diretório central
@@ -675,7 +711,7 @@ function formApp(grupo, comChave) {
 ${comChave ? `<div><label>Cartão da tela inicial</label><select name="chave"><option value="youtube">YouTube</option><option value="zarkplay">ZarkPlay</option><option value="unitv">UniTV</option><option value="outro">Ícone próprio na tela inicial (ex.: UniTV)</option></select></div>` : ''}
 <div><label>Nome</label><input name="nome" required></div>
 <div><label>APK da biblioteca</label><select name="apk"><option value="">— usar o endereço abaixo —</option>${lib.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)} · ${esc(a.pacote)}</option>`).join('')}</select></div></div>
-<div class="linha"><div><label>ou endereço https do APK</label><input name="url" placeholder="https://..."></div><div><label>Pacote (se usar endereço)</label><input name="pacote" placeholder="com.exemplo.app"></div></div>
+<div class="linha"><div><label>ou cole o link do app (direto ou encurtado, ex.: abrela.me/...)</label><input name="url" placeholder="https://..."></div><div><label>Pacote (opcional — o painel lê sozinho do link)</label><input name="pacote" placeholder="deixe em branco que eu descubro"></div></div>
 <button class="cinza">Adicionar</button></form>`;
 }
 
@@ -926,10 +962,21 @@ async function admin(req, res, rota, url) {
     if (apk) item = { nome: String(c.nome || apk.nome), pacote: apk.pacote, url: `${URL_PUBLICA}/boxes/arquivos/${apk.id}.apk`, sha256: apk.sha256 };
     else {
       const u = String(c.url || '');
-      if (!/^https:\/\//.test(u) || !pacoteValido(c.pacote)) return voltar(res, '/boxes/admin/tela?ok=' + encodeURIComponent('Escolha um APK da biblioteca ou informe um endereço https e o pacote.'));
-      item = { nome: String(c.nome || c.pacote), pacote: c.pacote, url: u, sha256: '' };
+      if (!/^https?:\/\//.test(u)) return voltar(res, '/boxes/admin/tela?ok=' + encodeURIComponent('Escolha um APK da biblioteca ou cole o link do app.'));
+      if (pacoteValido(c.pacote) && /^https:\/\//.test(u)) {
+        // já sei o pacote e o link é https: guarda como está
+        item = { nome: String(c.nome || c.pacote), pacote: c.pacote, url: u, sha256: '' };
+      } else {
+        // só o link: o painel baixa, lê o app e guarda na biblioteca (para instalar verificado)
+        try {
+          const a = await apkDeLink(u, c.nome);
+          item = { nome: String(c.nome || a.nome), pacote: a.pacote, url: `${URL_PUBLICA}/boxes/arquivos/${a.id}.apk`, sha256: a.sha256 };
+        } catch (e) {
+          return voltar(res, '/boxes/admin/tela?ok=' + encodeURIComponent('Não deu para ler esse link: ' + e.message));
+        }
+      }
     }
-    if (grupo === 'iniciais') item.chave = ['youtube', 'zarkplay'].includes(c.chave) ? c.chave : 'outro';
+    if (grupo === 'iniciais') item.chave = ['youtube', 'zarkplay', 'unitv'].includes(c.chave) ? c.chave : 'outro';
     cfg[grupo].push(item);
     salvarConfig(cfg);
     return voltar(res, '/boxes/admin/tela?ok=App+adicionado.');
