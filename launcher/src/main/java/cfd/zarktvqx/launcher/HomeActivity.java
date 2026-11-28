@@ -448,14 +448,11 @@ public class HomeActivity extends Activity {
             piscarChip();
         }
 
-        // Telas por cima: bloqueio > primeiro acesso > aviso > atualização pendente
+        // Telas por cima: bloqueio > aviso > atualização pendente
+        // (a tela de login NÃO aparece sozinha: cliente de UniTV não tem login do ZarkTV.
+        //  A box é ligada ao cliente pelo painel, ou pela opção "Entrar" nas configurações.)
         if (e.optBoolean("bloqueada")) { mostrarBloqueio(e); return; }
         if (telaPorCima != null && "bloqueio".equals(telaPorCima.getTag())) fecharPorCima();
-        if (Box.token(this) != null && e.has("codigo") && !e.optBoolean("vinculada") && !Box.prefs(this).getBoolean("pulou_entrar", false)) {
-            Box.prefs(this).edit().putBoolean("pulou_entrar", true).apply();
-            startActivity(new Intent(this, EntrarActivity.class));
-            return;
-        }
         JSONObject aviso = e.optJSONObject("aviso");
         if (aviso != null && telaPorCima == null && !aviso.optString("id").equals(avisoVisto)) { mostrarAviso(aviso); return; }
         if (telaPorCima == null && Box.prefs(this).getString("pendente", null) != null) mostrarAtualizacaoDisponivel();
