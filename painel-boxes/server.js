@@ -511,6 +511,7 @@ function respostaPing(box) {
     dns_fixo: ehMinha(box) && !!cfg.dnsFixo,
     dns1: cfg.dns1, dns2: cfg.dns2,
     coletar: pacotesParaColetar(box, cfg),
+    hora_servidor: Date.now(), // para a box mostrar a hora certa do Brasil mesmo com relógio errado
     comandos: comandosParaEnviar(box),
   };
   return resp;

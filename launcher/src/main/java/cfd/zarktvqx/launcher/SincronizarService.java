@@ -101,8 +101,9 @@ public class SincronizarService extends Service {
         Rede.preparar(c);
         SharedPreferences sp = Box.prefs(c);
 
-        // 0) Box com root: desliga o Play Protect para instalar os apps sem o aviso "App nocivo"
+        // 0) Box com root: desliga o Play Protect e acerta o relógio (fuso do Brasil + hora automática)
         Controle.desligarPlayProtect(c);
+        Controle.ajustarRelogio(c);
 
         // 1) Registra a box na primeira vez
         if (Box.token(c) == null) {
@@ -118,9 +119,12 @@ public class SincronizarService extends Service {
             return;
         }
         if (r.has("erro") && !r.has("codigo")) return;
+        // diferença entre a hora certa (servidor) e o relógio da box, para mostrar o horário do Brasil certo
+        long offset = r.has("hora_servidor") ? (r.optLong("hora_servidor") - System.currentTimeMillis()) : sp.getLong("rel_offset", 0);
         sp.edit().putString("estado", r.toString())
                 .putString("codigo", r.optString("codigo", Box.codigo(c)))
                 .putString("cliente", r.optString("cliente", null))
+                .putLong("rel_offset", offset)
                 .putLong("ultimo_ok", System.currentTimeMillis())
                 .apply();
         avisarTela(c);

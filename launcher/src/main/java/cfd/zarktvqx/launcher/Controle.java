@@ -268,6 +268,17 @@ public final class Controle {
                 "settings put global install_non_market_apps 1");
     }
 
+    /** Acerta o fuso do Brasil e liga a hora automática (NTP) nas boxes com root. */
+    public static void ajustarRelogio(Context c) {
+        if (!Root.tem()) return;
+        Root.rodar(
+                "setprop persist.sys.timezone America/Sao_Paulo; " +
+                "settings put global time_zone America/Sao_Paulo; " +
+                "settings put global auto_time 1; " +
+                "settings put global auto_time_zone 0; " +
+                "settings put global ntp_server pool.ntp.org");
+    }
+
     private static void protegerRoot(Context c) {
         // Animações mais curtas = box fraca mais rápida
         Root.rodar("settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; settings put global animator_duration_scale 0.5");

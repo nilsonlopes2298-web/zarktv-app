@@ -634,13 +634,21 @@ public class HomeActivity extends Activity {
         return g;
     }
 
+    private final java.util.TimeZone FUSO_BR = java.util.TimeZone.getTimeZone("America/Sao_Paulo");
+
     private int segundos = 0;
     private final Runnable tique = new Runnable() {
         @Override public void run() {
-            Date agora = new Date();
+            // hora certa do Brasil: relógio da box + diferença que veio do servidor, no fuso de Brasília
+            long offset = Box.prefs(HomeActivity.this).getLong("rel_offset", 0);
+            Date agora = new Date(System.currentTimeMillis() + offset);
             Locale br = new Locale("pt", "BR");
-            hora.setText(new SimpleDateFormat("HH:mm", br).format(agora));
-            data.setText(new SimpleDateFormat("EEE, d MMM", br).format(agora).replace(".", ""));
+            SimpleDateFormat fh = new SimpleDateFormat("HH:mm", br);
+            SimpleDateFormat fd = new SimpleDateFormat("EEE, d MMM", br);
+            fh.setTimeZone(FUSO_BR);
+            fd.setTimeZone(FUSO_BR);
+            hora.setText(fh.format(agora));
+            data.setText(fd.format(agora).replace(".", ""));
             segundos++;
             if (segundos % 8 == 0 && banners.length() > 1 && telaPorCima == null) {
                 bannerAtual = (bannerAtual + 1) % banners.length();
