@@ -74,6 +74,19 @@ public class EntrarActivity extends Activity {
             }
         });
 
+        // Botão para limpar e otimizar a box na hora
+        TextView limpar = Ui.botao(this, "Limpar e otimizar a box", false);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.topMargin = Ui.px(20);
+        col.addView(limpar, ll);
+        limpar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Toast.makeText(EntrarActivity.this, "Otimizando sua box…", Toast.LENGTH_LONG).show();
+                SincronizarService.otimizar(EntrarActivity.this);
+                finish();
+            }
+        });
+
         TextView cod = Ui.texto(this, "Box " + Box.codigo(this) + " · v" + BuildConfig.VERSION_NAME, 18, Ui.CINZA_FRACO, false);
         LinearLayout.LayoutParams lcod = new LinearLayout.LayoutParams(-2, -2);
         lcod.topMargin = Ui.px(44);

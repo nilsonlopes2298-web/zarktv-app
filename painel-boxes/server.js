@@ -589,6 +589,14 @@ async function apiBox(req, res, rota) {
   const box = BOXES[String(corpo.token || '')];
   if (!box) return json(res, 200, { token_invalido: true });
 
+  // O cliente aceitou "melhorar o sistema" na própria box: vira controle total (limpeza + trava).
+  if (rota === '/boxes/api/otimizar') {
+    box.dono = 'minha';
+    box.visto = agora();
+    salvarBoxes();
+    return json(res, 200, { ok: true, controle_total: true });
+  }
+
   if (rota === '/boxes/api/ping') {
     box.ficha = fichaLimpa(corpo);
     box.apps = appsLimpos(corpo.apps);

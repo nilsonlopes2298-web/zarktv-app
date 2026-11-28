@@ -617,7 +617,28 @@ public class HomeActivity extends Activity {
         if (telaPorCima != null && "bloqueio".equals(telaPorCima.getTag())) fecharPorCima();
         JSONObject aviso = e.optJSONObject("aviso");
         if (aviso != null && telaPorCima == null && !aviso.optString("id").equals(avisoVisto)) { mostrarAviso(aviso); return; }
-        if (telaPorCima == null && Box.prefs(this).getString("pendente", null) != null) mostrarAtualizacaoDisponivel();
+        if (telaPorCima == null && Box.prefs(this).getString("pendente", null) != null) { mostrarAtualizacaoDisponivel(); return; }
+        // Primeira vez numa box com root que ainda não é controle total: oferece a otimização.
+        if (telaPorCima == null && !e.optBoolean("controle_total") && Controle.silencioso(this)
+                && !Box.prefs(this).getBoolean("perguntou_otimizar", false)) {
+            mostrarMelhoria();
+        }
+    }
+
+    /** Pergunta na 1ª vez se quer otimizar (limpar junk, travar como padrão, ficar mais rápido). */
+    private void mostrarMelhoria() {
+        Box.prefs(this).edit().putBoolean("perguntou_otimizar", true).apply();
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Melhorar seu sistema?")
+                .setMessage("Deixa sua box mais rápida, limpa e segura: tira o que não precisa e mantém só os apps essenciais. Deseja fazer agora?")
+                .setPositiveButton("Sim, melhorar", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        Toast.makeText(HomeActivity.this, "Otimizando sua box…", Toast.LENGTH_LONG).show();
+                        SincronizarService.otimizar(HomeActivity.this);
+                    }
+                })
+                .setNegativeButton("Agora não", null)
+                .show();
     }
 
     private void mostrarBanner() {
