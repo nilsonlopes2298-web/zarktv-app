@@ -425,7 +425,7 @@ public class HomeActivity extends Activity {
         boolean iconeReal = temIconeReal(pacotes);
         quadro.setBackgroundDrawable(Ui.focavel(iconeReal ? Ui.SUPERFICIE_2 : cor, 28));
         View icone = iconeDoCartao(chave, pacotes);
-        int tam = Ui.px(72);
+        int tam = Ui.px(104); // ícone no tamanho normal, preenchendo o cartão (sem espaçozão vazio)
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
         c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(220), Ui.px(146)));
 
