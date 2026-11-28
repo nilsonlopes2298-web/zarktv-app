@@ -427,7 +427,7 @@ public class HomeActivity extends Activity {
         View icone = iconeDoCartao(chave, pacotes);
         int tam = Ui.px(104); // ícone no tamanho normal, preenchendo o cartão (sem espaçozão vazio)
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
-        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(220), Ui.px(146)));
+        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(150), Ui.px(150))); // tile quadrado, padrão de app
 
         final TextView rotulo = Ui.texto(this, nome, 22, Ui.CINZA, false);
         LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-2, -2);
@@ -439,7 +439,7 @@ public class HomeActivity extends Activity {
         if (versao != null) {
             String txt = nome.length() > 12 ? "versão " + versao : nome + " versão " + versao;
             TextView tv = Ui.texto(this, txt, 17, Ui.CINZA_FRACO, false);
-            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(220), -2);
+            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(150), -2);
             lv.topMargin = Ui.px(4);
             tv.setGravity(Gravity.CENTER_HORIZONTAL);
             c.addView(tv, lv);
@@ -465,7 +465,7 @@ public class HomeActivity extends Activity {
             });
         }
 
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(150), -2);
         l.rightMargin = Ui.px(30);
         fileira.addView(c, l);
     }
