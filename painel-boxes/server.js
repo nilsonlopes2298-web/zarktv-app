@@ -389,7 +389,7 @@ async function conferirLauncherGithub() {
     if (r.ok) ultimaLauncher = await r.json();
   } catch { /* tenta de novo mais tarde */ }
 }
-setInterval(conferirLauncherGithub, 30 * 60 * 1000);
+setInterval(conferirLauncherGithub, 2 * 60 * 1000); // relê o GitHub a cada 2 min: atualização chega quase na hora
 conferirLauncherGithub();
 
 // ---------- comandos ----------------------------------------------------------------------
