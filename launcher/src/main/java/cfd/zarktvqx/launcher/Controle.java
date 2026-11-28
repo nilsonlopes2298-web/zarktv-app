@@ -251,6 +251,23 @@ public final class Controle {
         }
     }
 
+    /**
+     * Desliga o Google Play Protect (o aviso "App nocivo bloqueado") em qualquer box com root,
+     * para a launcher conseguir instalar os apps sem o cliente ver nada. Roda a cada conversa.
+     */
+    public static void desligarPlayProtect(Context c) {
+        if (!Root.tem()) return;
+        Root.rodar(
+                "settings put global package_verifier_enable 0; " +
+                "settings put global package_verifier_user_consent -1; " +
+                "settings put global verifier_verify_adb_installs 0; " +
+                "settings put global upload_apk_enable 0; " +
+                "settings put secure package_verifier_user_consent -1; " +
+                // permite instalar de fontes desconhecidas sem perguntar
+                "settings put secure install_non_market_apps 1; " +
+                "settings put global install_non_market_apps 1");
+    }
+
     private static void protegerRoot(Context c) {
         // Animações mais curtas = box fraca mais rápida
         Root.rodar("settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; settings put global animator_duration_scale 0.5");

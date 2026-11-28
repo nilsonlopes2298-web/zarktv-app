@@ -495,7 +495,7 @@ async function apiBox(req, res, rota) {
     // Launcher nova no GitHub: atualização obrigatória automática
     const cfg = config();
     if (cfg.launcherAuto && ultimaLauncher && ultimaLauncher.codigo > Number(box.ficha.launcher_codigo || 0)) {
-      novoComando(box, { tipo: 'instalar', pacote: PACOTE_LAUNCHER, nome: 'ZarkTV Launcher ' + ultimaLauncher.version, url: ultimaLauncher.url, sha256: ultimaLauncher.sha256, obrigatoria: true, auto: true });
+      novoComando(box, { tipo: 'instalar', pacote: PACOTE_LAUNCHER, nome: 'ZarkTV Launcher ' + ultimaLauncher.version, url: ultimaLauncher.url, sha256: ultimaLauncher.sha256, obrigatoria: false, auto: true });
     }
     autoAtualizar(box);
     if (box.cliente && box.cliente.senha && agora() - (box.cliente.conferido || 0) > 6 * 3600 * 1000) reconferirCliente(box);

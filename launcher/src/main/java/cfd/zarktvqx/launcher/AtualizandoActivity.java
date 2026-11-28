@@ -15,6 +15,7 @@ public class AtualizandoActivity extends Activity {
     private TextView texto, pc;
     private View barra;
     private int semTrabalho = 0;
+    private boolean pulso = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -70,11 +71,19 @@ public class AtualizandoActivity extends Activity {
                 semTrabalho = 0;
                 texto.setText(t);
             }
-            if (p >= 0) {
-                pc.setText(p + "%");
+            if (p >= 0 && p < 100) {
+                pc.setText("Baixando " + p + "%");
                 FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) barra.getLayoutParams();
                 l.width = Ui.px(760) * p / 100;
                 barra.setLayoutParams(l);
+            } else if (p >= 100) {
+                // baixou: agora instala (esse passo não tem %, então mostra "aguarde" pulsando)
+                pc.setText("Instalando, aguarde uns segundos…");
+                FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) barra.getLayoutParams();
+                l.width = Ui.px(760);
+                barra.setLayoutParams(l);
+                pulso = !pulso;
+                barra.setAlpha(pulso ? 1f : 0.4f);
             }
             h.postDelayed(this, 400);
         }

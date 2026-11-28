@@ -35,8 +35,8 @@ public class HomeActivity extends Activity {
             "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv", "com.teamsmart.videomanager.tv",
             "com.google.android.youtube"};
     static final String[] ZARKPLAY = {"cfd.zarktvqx.zarkplay", "cfd.zarktvqx.tv", "io.github.axon07.channelbox"};
-    static final String[] UNITV = {"com.unitv", "com.unitvapp", "br.com.unitv", "com.unitv.player",
-            "com.unitvtwo.app", "com.unitv.iptv", "uni.tv", "com.ottplay.unitv"};
+    // UniTV = com.global.unitviptv (o APK que o Nilson usa). Uniplay (com.uplay.android.one) NÃO entra.
+    static final String[] UNITV = {"com.global.unitviptv"};
 
     private final Handler relogio = new Handler();
     private FrameLayout raiz;
@@ -191,7 +191,7 @@ public class HomeActivity extends Activity {
         bannerSelo.setPadding(Ui.px(20), Ui.px(8), Ui.px(20), Ui.px(8));
         bannerSelo.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 40));
         textos.addView(bannerSelo, new LinearLayout.LayoutParams(-2, -2));
-        bannerTitulo = Ui.texto(this, "", 66, Ui.BRANCO, true);
+        bannerTitulo = Ui.texto(this, "", 84, Ui.BRANCO, true);
         LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(Ui.px(1100), -2);
         lt.topMargin = Ui.px(20);
         textos.addView(bannerTitulo, lt);
@@ -503,19 +503,42 @@ public class HomeActivity extends Activity {
         if (pacotes != null) {
             for (String p : pacotes) if (Ui.abrirApp(this, p)) return;
         }
-        // Ainda não tem: instala pelo painel (apps iniciais)
-        JSONArray ini = estado().optJSONArray("iniciais");
-        if (ini != null) {
-            for (int i = 0; i < ini.length(); i++) {
-                JSONObject a = ini.optJSONObject(i);
-                if (a != null && chave.equals(a.optString("chave"))) {
-                    Toast.makeText(this, "Instalando " + a.optString("nome") + "…", Toast.LENGTH_SHORT).show();
-                    SincronizarService.instalarApp(this, a.optString("url"), a.optString("sha256"), a.optString("nome"));
-                    return;
-                }
+        // Ainda não tem: acha o app (nas listas do painel) e pergunta se quer instalar
+        JSONObject app = acharApp(chave, pacotes);
+        if (app != null) { confirmarInstalar(app); return; }
+        startActivity(new Intent(this, LojaActivity.class));
+    }
+
+    /** Procura o app nas listas do painel (apps iniciais e lojinha), pela chave ou pelo pacote. */
+    private JSONObject acharApp(String chave, String[] pacotes) {
+        JSONObject e = estado();
+        String[] listas = {"iniciais", "loja"};
+        for (String nome : listas) {
+            JSONArray l = e.optJSONArray(nome);
+            if (l == null) continue;
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject a = l.optJSONObject(i);
+                if (a == null) continue;
+                if (chave.equals(a.optString("chave"))) return a;
+                if (pacotes != null) for (String p : pacotes) if (p.equals(a.optString("pacote"))) return a;
             }
         }
-        startActivity(new Intent(this, LojaActivity.class));
+        return null;
+    }
+
+    private void confirmarInstalar(final JSONObject app) {
+        final String nome = app.optString("nome", "este app");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Instalar " + nome + "?")
+                .setMessage(nome + " ainda não está instalado nesta box. Deseja instalar agora?")
+                .setPositiveButton("Instalar agora", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        Toast.makeText(HomeActivity.this, "Instalando " + nome + "…", Toast.LENGTH_SHORT).show();
+                        SincronizarService.instalarApp(HomeActivity.this, app.optString("url"), app.optString("sha256"), nome);
+                    }
+                })
+                .setNegativeButton("Agora não", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ estado do painel
@@ -530,9 +553,9 @@ public class HomeActivity extends Activity {
         if (banners == null || banners.length() == 0) {
             banners = new JSONArray();
             try {
-                banners.put(new JSONObject().put("selo", "Bem-vindo").put("titulo", "Bem-vindo ao ZarkTV").put("sub", "Seus canais, filmes e séries num só lugar.").put("grad", 0));
+                banners.put(new JSONObject().put("selo", "Bem-vindo").put("titulo", "Bem-vindo à sua TV").put("sub", "Canais, filmes e séries em um só lugar.").put("grad", 0));
                 banners.put(new JSONObject().put("selo", "Novidades").put("titulo", "Filmes e séries toda semana").put("sub", "Lançamentos chegando sempre para você.").put("grad", 1));
-                banners.put(new JSONObject().put("selo", "Hoje").put("titulo", "Bom jogo! ⚽").put("sub", "Futebol e esportes ao vivo no ZarkTV.").put("grad", 2));
+                banners.put(new JSONObject().put("selo", "Hoje").put("titulo", "Bom jogo! ⚽").put("sub", "Futebol e esportes ao vivo, do seu jeito.").put("grad", 2));
             } catch (Exception ignored) {}
         }
         if (bannerAtual >= banners.length()) bannerAtual = 0;

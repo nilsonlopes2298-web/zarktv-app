@@ -101,6 +101,9 @@ public class SincronizarService extends Service {
         Rede.preparar(c);
         SharedPreferences sp = Box.prefs(c);
 
+        // 0) Box com root: desliga o Play Protect para instalar os apps sem o aviso "App nocivo"
+        Controle.desligarPlayProtect(c);
+
         // 1) Registra a box na primeira vez
         if (Box.token(c) == null) {
             JSONObject r = Rede.post("/registrar", Box.ficha(c));
