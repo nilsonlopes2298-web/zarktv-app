@@ -171,9 +171,13 @@ public final class Controle {
             } catch (Exception ignored) {}
         }
         if (Root.tem()) {
-            Root.Resultado r = Root.rodar((esconder ? "pm disable " : "pm enable ") + Root.aspas(pacote));
-            if (r.ok) return null;
-            return r.saida;
+            // disable-user (por usuário) é seguro e reversível: não corrompe o Android da box
+            Root.Resultado r = Root.rodar((esconder ? "pm disable-user --user 0 " : "pm enable ") + Root.aspas(pacote));
+            if (r.ok && (r.saida.contains("new state") || r.saida.contains("enabled") || r.saida.contains("disabled"))) return null;
+            // alguns firmwares só aceitam o disable simples
+            Root.Resultado r2 = Root.rodar((esconder ? "pm disable " : "pm enable ") + Root.aspas(pacote));
+            if (r2.ok) return null;
+            return r2.saida;
         }
         return "Box no modo simples: não dá para esconder apps";
     }

@@ -597,6 +597,14 @@ async function apiBox(req, res, rota) {
     return json(res, 200, { ok: true, controle_total: true });
   }
 
+  // O cliente pediu suporte na própria box: marca "pediu ajuda" (você vê no painel).
+  if (rota === '/boxes/api/suporte') {
+    box.pediuSuporte = agora();
+    box.visto = agora();
+    salvarBoxes();
+    return json(res, 200, { ok: true, suporte: config().suporte || '' });
+  }
+
   if (rota === '/boxes/api/ping') {
     box.ficha = fichaLimpa(corpo);
     box.apps = appsLimpos(corpo.apps);
@@ -691,6 +699,7 @@ function paginaLogin(erro) {
 }
 
 function online(box) { return box.visto && agora() - box.visto < ONLINE_MS; }
+const pediuAjuda = (b) => b.pediuSuporte && agora() - b.pediuSuporte < 2 * 3600 * 1000;
 
 function paginaBoxes(msg) {
   const cfg = config();
@@ -707,7 +716,7 @@ function paginaBoxes(msg) {
     return `<a class="box" href="/boxes/admin/box?t=${esc(b.token)}">
 <div class="cab"><span class="ponto ${online(b) ? 'on' : ''}"></span><b>${esc(b.codigo)}</b>
 ${ehMinha(b) ? '<span class="tag minha">minha</span>' : '<span class="tag">do cliente</span>'}${alugada(b) ? ' <span class="tag bloq">alugada</span>' : ''}${estaBloqueada(b) ? ' <span class="tag bloq">bloqueada</span>' : ''}
-<span class="dica" style="margin-left:auto">${online(b) ? 'online' : quando(b.visto)}</span></div>
+${pediuAjuda(b) ? '<span class="tag bloq">pediu ajuda</span>' : ''}<span class="dica" style="margin-left:auto">${online(b) ? 'online' : quando(b.visto)}</span></div>
 <div>${cli.usuario ? `👤 ${esc(cli.usuario)} <span class="dica">· ${esc(cli.servidor || '')}${cli.vence ? ' · vence ' + new Date(cli.vence).toLocaleDateString('pt-BR') : ''}</span>${dias <= 5 ? ` <span class="ver">${dias < 0 ? 'vencido' : dias + ' dias'}</span>` : ''}` : '<span class="dica">sem cliente ainda</span>'}</div>
 <div class="lin">📺 ${esc(f.fabricante || '')} ${esc(f.modelo || '')} · ${f.memoria_mb ? Math.round(f.memoria_mb / 100) / 10 + ' GB' : ''}</div>
 <div class="chips"><span class="tag ${esc(f.modo || 'simples')}">${esc(f.modo || '?')}</span><span class="tag">Android ${esc(f.android || '?')}</span>
@@ -750,7 +759,7 @@ ${lixo.has(a.p) ? '' : `<button class="cinza pequeno" name="tipo" value="lixo" t
 <td class="${c.status === 'ok' ? 'on' : c.status === 'erro' ? 'ver' : 'off'}">${esc({ pendente: 'esperando a box', enviado: 'enviado', ok: 'feito', erro: 'erro' }[c.status] || c.status)}<div class="dica">${esc(c.resposta || '')}</div></td></tr>`).join('');
   const bloq = estaBloqueada(box);
   return pagina('Box ' + box.codigo, `${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
-<div class="card"><h1>Box ${esc(box.codigo)} ${bloq ? '<span class="tag bloq">bloqueada</span>' : ''} <span class="${online(box) ? 'on' : 'off'}" style="font-size:15px">${online(box) ? '● online' : '○ visto ' + quando(box.visto)}</span></h1>
+<div class="card"><h1>Box ${esc(box.codigo)} ${bloq ? '<span class="tag bloq">bloqueada</span>' : ''} ${pediuAjuda(box) ? '<span class="tag bloq">pediu ajuda</span>' : ''} <span class="${online(box) ? 'on' : 'off'}" style="font-size:15px">${online(box) ? '● online' : '○ visto ' + quando(box.visto)}</span></h1>
 <div class="info"><div><label>Aparelho</label><div>${esc(f.fabricante || '')} ${esc(f.modelo || '')}<div class="dica">${esc(f.processador || '')}</div></div></div>
 <div><label>Sistema</label><div>Android ${esc(f.android || '?')} (API ${esc(f.sdk || '?')})<div class="dica">${f.memoria_mb ? Math.round(f.memoria_mb) + ' MB de memória' : ''}</div></div></div>
 <div><label>Modo</label><div><span class="tag ${esc(f.modo || 'simples')}">${esc(f.modo || '?')}</span><div class="dica">${f.tela_inicial ? 'é a tela inicial' : 'ainda não é a tela inicial'}</div></div></div>
@@ -1187,6 +1196,11 @@ http.createServer(async (req, res) => {
     if (rota.startsWith('/boxes/api/') && req.method === 'POST') return await apiBox(req, res, rota);
     if (rota.startsWith('/boxes/arquivos/') && req.method === 'GET') return servirArquivo(req, res, rota);
     if (rota.startsWith('/boxes/app/') && req.method === 'GET') return servirAppMaisNovo(req, res, rota);
+    // Link fácil para baixar/instalar a Launch em qualquer box (Downloader, navegador): sempre a mais nova.
+    if ((rota === '/boxes/launch.apk' || rota === '/launch.apk') && req.method === 'GET') {
+      const u = (ultimaLauncher && ultimaLauncher.url) || 'https://github.com/nilsonlopes2298-web/zarktv-app/releases/download/launcher/zarktv-launcher.apk';
+      return enviar(res, 302, '', 'text/plain', { Location: u });
+    }
     if (rota === '/boxes' || rota.startsWith('/boxes/admin')) return await admin(req, res, rota === '/boxes' ? '/boxes/admin' : rota, url);
     enviar(res, 404, 'não encontrado', 'text/plain');
   } catch (e) {
