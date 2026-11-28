@@ -167,8 +167,9 @@ public class HomeActivity extends Activity {
         raiz.addView(avisoNet, lan);
 
         // Banner (anúncios do painel)
+        // Anúncio em tela cheia, rodando por trás de tudo (topo e botões ficam por cima).
         FrameLayout banner = bannerBox = new FrameLayout(this);
-        banner.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 28));
+        banner.setBackgroundColor(Ui.FUNDO);
         bannerImg = new ImageView(this);
         bannerImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         banner.addView(bannerImg, new FrameLayout.LayoutParams(-1, -1));
@@ -177,6 +178,13 @@ public class HomeActivity extends Activity {
                 new int[]{0xE6000000, 0x40000000, 0x00000000});
         sombra.setBackgroundDrawable(g);
         banner.addView(sombra, new FrameLayout.LayoutParams(-1, -1));
+        // Escurece em cima (hora/sinal) e embaixo (botões dos apps) para tudo ficar legível sobre o anúncio.
+        View sombraTopo = new View(this);
+        sombraTopo.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xB3000000, 0x00000000}));
+        banner.addView(sombraTopo, new FrameLayout.LayoutParams(-1, Ui.px(220), Gravity.TOP));
+        View sombraBaixo = new View(this);
+        sombraBaixo.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xF2000000, 0xB3000000, 0x00000000}));
+        banner.addView(sombraBaixo, new FrameLayout.LayoutParams(-1, Ui.px(520), Gravity.BOTTOM));
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
         bannerSelo = Ui.texto(this, "", 20, Ui.BRANCO, true);
@@ -192,8 +200,8 @@ public class HomeActivity extends Activity {
         ls.topMargin = Ui.px(14);
         textos.addView(bannerSub, ls);
         FrameLayout.LayoutParams ltx = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM);
-        ltx.leftMargin = Ui.px(64);
-        ltx.bottomMargin = Ui.px(80);
+        ltx.leftMargin = Ui.px(72);
+        ltx.bottomMargin = Ui.px(440);
         banner.addView(textos, ltx);
         // QR Code do anunciante (WhatsApp, cardápio, Instagram)
         bannerQrCaixa = new LinearLayout(this);
@@ -207,20 +215,21 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams lqt = new LinearLayout.LayoutParams(-2, -2);
         lqt.topMargin = Ui.px(8);
         bannerQrCaixa.addView(bannerQrTexto, lqt);
-        FrameLayout.LayoutParams lq = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        lq.rightMargin = Ui.px(56);
+        FrameLayout.LayoutParams lq = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.TOP);
+        lq.rightMargin = Ui.px(72);
+        lq.topMargin = Ui.px(170);
         banner.addView(bannerQrCaixa, lq);
         bannerQrCaixa.setVisibility(View.GONE);
         bolinhas = new LinearLayout(this);
         FrameLayout.LayoutParams lb = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM);
-        lb.leftMargin = Ui.px(64);
-        lb.bottomMargin = Ui.px(36);
+        lb.leftMargin = Ui.px(72);
+        lb.bottomMargin = Ui.px(400);
         banner.addView(bolinhas, lb);
-        raiz.addView(banner, pos(Ui.px(72), Ui.px(116), Ui.px(1776), Ui.px(470)));
+        raiz.addView(banner, 0, new FrameLayout.LayoutParams(-1, -1));
 
         // Meus apps
-        TextView titulo = Ui.texto(this, "Meus apps", 28, Ui.CINZA, true);
-        raiz.addView(titulo, pos(Ui.px(72), Ui.px(630), -2, -2));
+        TextView titulo = Ui.texto(this, "Meus apps", 24, Ui.CINZA, true);
+        raiz.addView(titulo, pos(Ui.px(72), Ui.px(712), -2, -2));
         fileira = new LinearLayout(this);
         fileira.setClipChildren(false);
         fileira.setClipToPadding(false);
@@ -234,7 +243,7 @@ public class HomeActivity extends Activity {
         rolar.setClipToPadding(false);
         rolar.setFillViewport(false);
         rolar.addView(fileira);
-        raiz.addView(rolar, pos(Ui.px(52), Ui.px(674), Ui.px(1816), -2));
+        raiz.addView(rolar, pos(Ui.px(52), Ui.px(748), Ui.px(1816), -2));
         montarCartoes();
 
         // Aviso de vencimento e rodapé
@@ -389,13 +398,13 @@ public class HomeActivity extends Activity {
         boolean iconeReal = temIconeReal(pacotes);
         quadro.setBackgroundDrawable(Ui.focavel(iconeReal ? Ui.SUPERFICIE_2 : cor, 28));
         View icone = iconeDoCartao(chave, pacotes);
-        int tam = Ui.px(96);
+        int tam = Ui.px(72);
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
-        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(300), Ui.px(200)));
+        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(220), Ui.px(146)));
 
-        final TextView rotulo = Ui.texto(this, nome, 25, Ui.CINZA, false);
+        final TextView rotulo = Ui.texto(this, nome, 22, Ui.CINZA, false);
         LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-2, -2);
-        lr.topMargin = Ui.px(18);
+        lr.topMargin = Ui.px(12);
         c.addView(rotulo, lr);
 
         // Versão embaixo (ex.: "UniTV versão 5.0"), quando o app está instalado
@@ -403,7 +412,7 @@ public class HomeActivity extends Activity {
         if (versao != null) {
             String txt = nome.length() > 12 ? "versão " + versao : nome + " versão " + versao;
             TextView tv = Ui.texto(this, txt, 17, Ui.CINZA_FRACO, false);
-            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(300), -2);
+            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(220), -2);
             lv.topMargin = Ui.px(4);
             tv.setGravity(Gravity.CENTER_HORIZONTAL);
             c.addView(tv, lv);
@@ -430,7 +439,7 @@ public class HomeActivity extends Activity {
         }
 
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
-        l.rightMargin = Ui.px(42);
+        l.rightMargin = Ui.px(30);
         fileira.addView(c, l);
     }
 
@@ -574,9 +583,9 @@ public class HomeActivity extends Activity {
         if (img.length() == 0 && b.has("grad")) {
             bannerBox.setBackgroundDrawable(gradBanner(b.optInt("grad")));
         } else {
-            bannerBox.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 28));
+            bannerBox.setBackgroundColor(Ui.FUNDO);
         }
-        if (img.length() > 0) Ui.imagem(this, img, bannerImg, Ui.px(1776));
+        if (img.length() > 0) Ui.imagem(this, img, bannerImg, Ui.px(1920));
         bolinhas.removeAllViews();
         if (banners.length() > 1) {
             for (int i = 0; i < banners.length(); i++) {
@@ -598,7 +607,7 @@ public class HomeActivity extends Activity {
         };
         int[] c = cores[((i % cores.length) + cores.length) % cores.length];
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, c);
-        g.setCornerRadius(Ui.px(28));
+        g.setCornerRadius(0); // anúncio ocupa a tela toda
         return g;
     }
 
