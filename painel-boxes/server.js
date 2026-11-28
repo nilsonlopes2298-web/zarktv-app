@@ -278,10 +278,12 @@ function diasParaVencer(box) {
   return Math.floor((v - agora()) / 86400000);
 }
 const ehMinha = (box) => box.dono === 'minha';
-function estaBloqueada(box, cfg) {
+const alugada = (box) => ehMinha(box) && box.alugada === true;
+function estaBloqueada(box) {
   if (!ehMinha(box)) return false; // box do cliente nunca é bloqueada
   if (box.bloqueadaManual) return true;
-  if (cfg.bloquearVencidos && box.cliente && box.cliente.vence && box.cliente.vence < agora()) return true;
+  // só bloqueia por vencimento se a box for sua E marcada como alugada
+  if (alugada(box) && box.cliente && box.cliente.vence && box.cliente.vence < agora()) return true;
   return false;
 }
 
@@ -400,7 +402,7 @@ function respostaPing(box) {
     codigo: box.codigo,
     cliente: cli.usuario || '',
     vinculada: !!cli.usuario,
-    bloqueada: estaBloqueada(box, cfg),
+    bloqueada: estaBloqueada(box),
     vence_em_dias: dias,
     suporte: cfg.suporte,
     checkout_url: checkout,
@@ -551,7 +553,7 @@ function paginaBoxes(msg) {
     const desatualizada = ult && Number(f.launcher_codigo || 0) < ult;
     return `<a class="box" href="/boxes/admin/box?t=${esc(b.token)}">
 <div class="cab"><span class="ponto ${online(b) ? 'on' : ''}"></span><b>${esc(b.codigo)}</b>
-${ehMinha(b) ? '<span class="tag minha">minha</span>' : '<span class="tag">do cliente</span>'}${estaBloqueada(b, cfg) ? ' <span class="tag bloq">bloqueada</span>' : ''}
+${ehMinha(b) ? '<span class="tag minha">minha</span>' : '<span class="tag">do cliente</span>'}${alugada(b) ? ' <span class="tag bloq">alugada</span>' : ''}${estaBloqueada(b) ? ' <span class="tag bloq">bloqueada</span>' : ''}
 <span class="dica" style="margin-left:auto">${online(b) ? 'online' : quando(b.visto)}</span></div>
 <div>${cli.usuario ? `👤 ${esc(cli.usuario)} <span class="dica">· ${esc(cli.servidor || '')}${cli.vence ? ' · vence ' + new Date(cli.vence).toLocaleDateString('pt-BR') : ''}</span>${dias <= 5 ? ` <span class="ver">${dias < 0 ? 'vencido' : dias + ' dias'}</span>` : ''}` : '<span class="dica">sem cliente ainda</span>'}</div>
 <div class="lin">📺 ${esc(f.fabricante || '')} ${esc(f.modelo || '')} · ${f.memoria_mb ? Math.round(f.memoria_mb / 100) / 10 + ' GB' : ''}</div>
@@ -593,7 +595,7 @@ ${a.on ? `<button class="cinza pequeno" name="tipo" value="esconder">Esconder</b
 ${lixo.has(a.p) ? '' : `<button class="cinza pequeno" name="tipo" value="lixo" title="Esconde este app em todas as boxes minhas">Lixo nas minhas</button>`}</form>`}</td></tr>`).join('');
   const cmds = (box.comandos || []).slice(0, 25).map((c) => `<tr><td>${data(c.criado)}</td><td>${esc(c.tipo)} ${esc(c.nome || c.pacote || '')}${c.obrigatoria ? ' <span class="tag">obrigatória</span>' : ''}${c.auto ? ' <span class="tag">automática</span>' : ''}</td>
 <td class="${c.status === 'ok' ? 'on' : c.status === 'erro' ? 'ver' : 'off'}">${esc({ pendente: 'esperando a box', enviado: 'enviado', ok: 'feito', erro: 'erro' }[c.status] || c.status)}<div class="dica">${esc(c.resposta || '')}</div></td></tr>`).join('');
-  const bloq = estaBloqueada(box, cfg);
+  const bloq = estaBloqueada(box);
   return pagina('Box ' + box.codigo, `${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
 <div class="card"><h1>Box ${esc(box.codigo)} ${bloq ? '<span class="tag bloq">bloqueada</span>' : ''} <span class="${online(box) ? 'on' : 'off'}" style="font-size:15px">${online(box) ? '● online' : '○ visto ' + quando(box.visto)}</span></h1>
 <div class="info"><div><label>Aparelho</label><div>${esc(f.fabricante || '')} ${esc(f.modelo || '')}<div class="dica">${esc(f.processador || '')}</div></div></div>
@@ -602,7 +604,11 @@ ${lixo.has(a.p) ? '' : `<button class="cinza pequeno" name="tipo" value="lixo" t
 <div><label>Launcher</label><div>${esc(f.launcher_versao || '?')}<div class="dica">${esc(f.rede === 'wifi' ? 'Wi-Fi ' + (f.sinal ?? '') + '/4' : f.rede === 'cabo' ? 'cabo' : f.rede || '')}</div></div></div></div></div>
 
 <form class="card" method="post" action="/boxes/admin/box/acao"><input type="hidden" name="t" value="${esc(box.token)}"><h2>De quem é esta box?</h2>
-${ehMinha(box) ? `<p><span class="tag dona">Box minha · controle total</span> A launcher fica fixa e não sai, só instala o que vem do painel, esconde o lixo${cfg.bloquearVencidos ? ' e bloqueia com o Pix quando o cliente vencer' : ''}.</p><button class="cinza" name="acao" value="dono_cliente">Mudar para box do cliente (liberar)</button>`
+${ehMinha(box) ? `<p><span class="tag dona">Box minha · controle total</span> A launcher fica fixa e não sai, só instala o que vem do painel, esconde o lixo.</p>
+<div class="acoes"><button class="cinza" name="acao" value="dono_cliente">Mudar para box do cliente (liberar)</button></div>
+<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--linha)">
+${alugada(box) ? `<p><span class="tag bloq">🔒 Box alugada</span> Quando o cliente vencer, a box bloqueia sozinha e mostra o Pix. Desligue quando a box virar do cliente (ex.: ele terminou de pagar o aparelho).</p><button class="cinza" name="acao" value="nao_alugada">Não é mais alugada</button>`
+    : `<p><span class="tag">Box não alugada</span> A box é sua, mas não bloqueia quando o cliente vence (o aviso aparece só dentro do app). Marque "alugada" para a box que você aluga/financia e quer bloquear no vencimento.</p><button class="cinza" name="acao" value="alugar">Marcar como alugada (bloqueia no vencimento)</button>`}</div>`
     : `<p><span class="tag">Box do cliente · livre</span> O cliente usa a box como quiser: instala outros apps, troca de tela inicial e nada é bloqueado. Quando vencer, o aviso aparece só dentro do app (ZarkPlay).</p><button name="acao" value="dono_minha">Mudar para box minha (controle total)</button>`}</form>
 
 <div class="card"><h2>Cliente</h2>${cli.usuario ? `<p><b>${esc(cli.usuario)}</b> · servidor ${esc(cli.servidor || '?')} · ${cli.vence ? 'vence em ' + new Date(cli.vence).toLocaleDateString('pt-BR') + ` (${diasParaVencer(box)} dias)` : 'sem data de vencimento'}<br><span class="dica">conferido ${quando(cli.conferido)}</span></p>` : '<p class="dica">Ainda não entrou com o login do ZarkTV nesta box.</p>'}
@@ -710,7 +716,7 @@ Para o YouTube em box antiga (Android 4.4 a 7), use um APK compatível com TV Bo
 <form class="card" method="post" action="/boxes/admin/tela/regras"><h1>Regras</h1>
 <p class="dica">Estas duas regras valem só para as boxes marcadas como <b>minha</b>. Box do cliente fica sempre livre.</p>
 <label class="chk"><input type="checkbox" name="bloquearFora" value="1" ${cfg.bloquearFora ? 'checked' : ''}> Não deixar instalar nada que não venha da launcher (modo dona)</label>
-<label class="chk"><input type="checkbox" name="bloquearVencidos" value="1" ${cfg.bloquearVencidos ? 'checked' : ''}> Bloquear a box quando o cliente vencer (mostra o Pix)</label>
+<p class="dica">O bloqueio por vencimento (mostrar o Pix quando o cliente vence) agora é escolhido box por box: abra a box e marque "alugada". Assim só as boxes que você aluga ou financia bloqueiam.</p>
 <label class="chk"><input type="checkbox" name="limpeza" value="1" ${cfg.limpeza ? 'checked' : ''}> Limpeza total: deixar só os nossos apps, o YouTube e os permitidos (apaga o resto e esconde os apps de fábrica)</label>
 <label>Apps permitidos nas boxes minhas, além dos nossos (um pacote por linha)</label><textarea name="permitidos" rows="3">${esc((cfg.permitidos || []).join('\n'))}</textarea>
 <label class="chk"><input type="checkbox" name="launcherAuto" value="1" ${cfg.launcherAuto ? 'checked' : ''}> Atualizar a launcher sozinha quando sair versão nova no GitHub</label>
@@ -799,7 +805,9 @@ async function admin(req, res, rota, url) {
     if (!box) return voltar(res, '/boxes/admin');
     let m = 'Feito.';
     if (c.acao === 'dono_minha') { box.dono = 'minha'; m = 'Box marcada como sua: controle total na próxima conversa.'; }
-    else if (c.acao === 'dono_cliente') { box.dono = 'cliente'; box.bloqueadaManual = false; m = 'Box liberada para o cliente na próxima conversa.'; }
+    else if (c.acao === 'dono_cliente') { box.dono = 'cliente'; box.bloqueadaManual = false; box.alugada = false; m = 'Box liberada para o cliente na próxima conversa.'; }
+    else if (c.acao === 'alugar') { box.alugada = true; m = 'Box marcada como alugada: bloqueia quando o cliente vencer.'; }
+    else if (c.acao === 'nao_alugada') { box.alugada = false; box.bloqueadaManual = false; m = 'Box não é mais alugada: não bloqueia mais no vencimento.'; }
     else if (c.acao === 'bloquear') { if (ehMinha(box)) box.bloqueadaManual = true; m = 'Box bloqueada.'; }
     else if (c.acao === 'desbloquear') { box.bloqueadaManual = false; m = 'Box desbloqueada.'; }
     else if (c.acao === 'desvincular') { delete box.cliente; m = 'Cliente tirado da box.'; }
@@ -927,7 +935,6 @@ async function admin(req, res, rota, url) {
     const c = await lerCorpo(req);
     const cfg = config();
     cfg.bloquearFora = c.bloquearFora === '1';
-    cfg.bloquearVencidos = c.bloquearVencidos === '1';
     cfg.launcherAuto = c.launcherAuto === '1';
     cfg.limpeza = c.limpeza === '1';
     cfg.permitidos = String(c.permitidos || '').split(/\s+/).filter(pacoteValido);
