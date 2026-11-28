@@ -291,6 +291,7 @@ public class HomeActivity extends Activity {
 
     private void montarCartoes() {
         StringBuilder sb = new StringBuilder();
+        sb.append(versaoDe(YOUTUBE)).append(versaoDe(ZARKPLAY)).append(versaoDe(UNITV));
         for (String p : YOUTUBE) if (Box.instalado(this, p)) sb.append(p).append(',');
         for (String p : ZARKPLAY) if (Box.instalado(this, p)) sb.append(p).append(',');
         for (String p : UNITV) if (Box.instalado(this, p)) sb.append(p).append(',');
@@ -395,6 +396,17 @@ public class HomeActivity extends Activity {
         lr.topMargin = Ui.px(18);
         c.addView(rotulo, lr);
 
+        // Versão embaixo (ex.: "UniTV versão 5.0"), quando o app está instalado
+        String versao = versaoDe(pacotes);
+        if (versao != null) {
+            String txt = nome.length() > 12 ? "versão " + versao : nome + " versão " + versao;
+            TextView tv = Ui.texto(this, txt, 17, Ui.CINZA_FRACO, false);
+            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(300), -2);
+            lv.topMargin = Ui.px(4);
+            tv.setGravity(Gravity.CENTER_HORIZONTAL);
+            c.addView(tv, lv);
+        }
+
         quadro.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean tem) {
                 quadro.animate().scaleX(tem ? 1.06f : 1f).scaleY(tem ? 1.06f : 1f).setDuration(150).start();
@@ -418,6 +430,18 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
         l.rightMargin = Ui.px(42);
         fileira.addView(c, l);
+    }
+
+    /** Versão do app instalado (primeiro pacote que existir), ou null. */
+    private String versaoDe(String[] pacotes) {
+        if (pacotes == null) return null;
+        for (String p : pacotes) {
+            try {
+                String v = getPackageManager().getPackageInfo(p, 0).versionName;
+                if (v != null && v.length() > 0) return v;
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     private View iconeDoCartao(String chave, String[] pacotes) {

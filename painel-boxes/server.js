@@ -44,20 +44,24 @@ for (const p of [DADOS, PASTA_APKS, PASTA_IMG]) fs.mkdirSync(p, { recursive: tru
 
 // ---------- armazenamento ----------------------------------------------------------------
 
-const ZARKPLAY_URL = 'https://github.com/nilsonlopes2298-web/zarktv-app/releases/download/latest/zarkplay.apk';
+// Apps da lojinha, hospedados no servidor do Nilson (os mesmos de loja.zarktvqx.cfd)
+const APK = 'https://zark.zarktvqx.cfd/apk';
+const ZARKPLAY_URL = APK + '/zarkplay.apk';
 const CONFIG_PADRAO = {
   banners: [
     { id: 'b1', selo: 'Novidade', titulo: 'Bem-vindo ao ZarkTV', sub: 'Canais, filmes e séries num só lugar.', imagem: '', ativo: true },
   ],
   aviso: { id: '', titulo: '', texto: '', imagem: '', ativo: false },
-  // Apps que toda box tem que ter. chave = qual cartão da tela inicial abre (youtube / zarkplay)
+  // Apps que toda box tem que ter. chave = qual cartão da tela inicial abre (youtube / zarkplay / unitv)
   iniciais: [
     { chave: 'zarkplay', nome: 'ZarkPlay', pacote: 'cfd.zarktvqx.zarkplay', url: ZARKPLAY_URL, sha256: '' },
   ],
-  // Lojinha dentro da box
+  // Lojinha dentro da box: já vem com todos os apps da sua lojinha (loja.zarktvqx.cfd)
   loja: [
     { nome: 'ZarkPlay', pacote: 'cfd.zarktvqx.zarkplay', url: ZARKPLAY_URL, sha256: '' },
-    { nome: 'ZarkTV TV', pacote: 'cfd.zarktvqx.tv', url: 'https://github.com/nilsonlopes2298-web/zarktv-app/releases/download/latest/zarktv-tv.apk', sha256: '' },
+    { nome: 'ZarkTV', pacote: 'io.github.axon07.channelbox', url: APK + '/zarktv.apk', sha256: '' },
+    { nome: 'ZarkTV TV', pacote: 'cfd.zarktvqx.tv', url: APK + '/zarktv-tv.apk', sha256: '' },
+    { nome: 'ZarkTV Celular', pacote: 'cfd.zarktvqx.mobile', url: APK + '/zarktv-celular.apk', sha256: '' },
   ],
   lixo: [], // pacotes que a launcher esconde sozinha em toda box (modo dona/root)
   // As regras abaixo só valem para as boxes marcadas como "minha" (controle total).
