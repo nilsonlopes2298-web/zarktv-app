@@ -521,7 +521,8 @@ function respostaPing(box) {
 // Só nas boxes "minhas" e só para os apps da lojinha/iniciais — assim você deixa uma box
 // atualizar o app sozinho e o painel pega esse APK novo e espalha para as outras.
 function pacotesParaColetar(box, cfg) {
-  if (!ehMinha(box)) return [];
+  // Colhe de QUALQUER box (inclusive do cliente): só pega os NOSSOS apps (loja/iniciais),
+  // pra espalhar a versão mais nova que algum cliente já baixou (ex.: UniTV atualizou sozinho).
   const nossos = new Set([...(cfg.loja || []), ...(cfg.iniciais || [])].map((a) => a.pacote).filter(Boolean));
   const lista = [];
   for (const app of box.apps || []) {
