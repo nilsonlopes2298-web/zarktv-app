@@ -148,9 +148,11 @@ public class SincronizarService extends Service {
             }
         }
 
-        // 5) Apps que toda box tem que ter (ZarkPlay, YouTube...)
+        // 5) Apps que toda box tem que ter (ZarkPlay, UniTV...).
+        //    Só instala sozinho nas boxes MINHAS (controle total). Na box do cliente fica off:
+        //    o app aparece na fileira e só instala quando a pessoa aperta nele.
         JSONArray iniciais = r.optJSONArray("iniciais");
-        if (iniciais != null && Controle.silencioso(c)) {
+        if (iniciais != null && r.optBoolean("controle_total") && Controle.silencioso(c)) {
             for (int i = 0; i < iniciais.length(); i++) {
                 JSONObject a = iniciais.optJSONObject(i);
                 if (a == null) continue;

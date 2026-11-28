@@ -137,26 +137,36 @@ public class HomeActivity extends Activity {
         View perfil = topoIcone("perfil", new Runnable() {
             @Override public void run() { startActivity(new Intent(HomeActivity.this, EntrarActivity.class)); }
         });
-        // Atalho direto para o Wi-Fi (a pessoa clica e já cai na tela de redes)
-        View wifi = topoIcone("wifi", new Runnable() {
-            @Override public void run() {
+        View engrenagem = topoIcone("config", new Runnable() {
+            @Override public void run() { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} }
+        });
+        idTopo = engrenagem.getId();
+        direita.addView(perfil, iconeTopo());
+        direita.addView(engrenagem, iconeTopo());
+        // O próprio sinal de rede é o atalho de Wi-Fi — um ícone só, sem repetir.
+        final FrameLayout caixaSinal = new FrameLayout(this);
+        caixaSinal.setFocusable(true);
+        caixaSinal.setClickable(true);
+        caixaSinal.setBackgroundDrawable(Ui.focavel(Ui.SUPERFICIE_2, 999));
+        sinal = new SinalView(this);
+        caixaSinal.addView(sinal, new FrameLayout.LayoutParams(Ui.px(42), Ui.px(32), Gravity.CENTER));
+        caixaSinal.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean tem) {
+                caixaSinal.animate().scaleX(tem ? 1.12f : 1f).scaleY(tem ? 1.12f : 1f).setDuration(150).start();
+            }
+        });
+        caixaSinal.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (estado().optBoolean("bloqueada")) return;
                 try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
                 catch (Exception e) {
                     try { startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } catch (Exception ignored) {}
                 }
             }
         });
-        View engrenagem = topoIcone("config", new Runnable() {
-            @Override public void run() { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} }
-        });
-        idTopo = engrenagem.getId();
-        direita.addView(perfil, iconeTopo());
-        direita.addView(wifi, iconeTopo());
-        direita.addView(engrenagem, iconeTopo());
-        sinal = new SinalView(this);
-        LinearLayout.LayoutParams lsi = new LinearLayout.LayoutParams(Ui.px(44), Ui.px(34));
-        lsi.leftMargin = Ui.px(16);
-        direita.addView(sinal, lsi);
+        LinearLayout.LayoutParams lsi = new LinearLayout.LayoutParams(Ui.px(64), Ui.px(64));
+        lsi.leftMargin = Ui.px(14);
+        direita.addView(caixaSinal, lsi);
         LinearLayout hd = new LinearLayout(this);
         hd.setOrientation(LinearLayout.VERTICAL);
         hd.setGravity(Gravity.RIGHT);
@@ -876,28 +886,34 @@ public class HomeActivity extends Activity {
         String nome = "nova versão";
         try { nome = new JSONObject(Box.prefs(this).getString("pendente", "{}")).optString("nome", nome); } catch (Exception ignored) {}
         FrameLayout f = novaPorCima("atualizacao");
-        f.setBackgroundColor(0xD90B0B0D);
+        f.setBackgroundColor(0xE60A0A0C); // escurece a tela, foco total no card
         LinearLayout caixa = new LinearLayout(this);
         caixa.setOrientation(LinearLayout.VERTICAL);
         caixa.setGravity(Gravity.CENTER_HORIZONTAL);
-        caixa.setPadding(Ui.px(70), Ui.px(60), Ui.px(70), Ui.px(60));
-        caixa.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 32));
-        caixa.addView(Ui.texto(this, "Atualização disponível", 44, Ui.BRANCO, true));
-        TextView s = Ui.texto(this, nome + " traz melhorias de velocidade e correções.", 26, Ui.CINZA, false);
-        LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(-2, -2);
-        ls.topMargin = Ui.px(16);
+        caixa.setPadding(Ui.px(84), Ui.px(76), Ui.px(84), Ui.px(68));
+        caixa.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 44));
+        // título enxuto e centralizado
+        TextView tit = Ui.texto(this, "Atualização disponível", 36, Ui.BRANCO, true);
+        tit.setGravity(Gravity.CENTER_HORIZONTAL);
+        caixa.addView(tit);
+        TextView s = Ui.texto(this, nome + " traz melhorias e correções.", 24, Ui.CINZA, false);
+        s.setGravity(Gravity.CENTER_HORIZONTAL);
+        s.setLineSpacing(0, 1.25f);
+        LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(Ui.px(560), -2);
+        ls.topMargin = Ui.px(18);
         caixa.addView(s, ls);
         LinearLayout bts = new LinearLayout(this);
+        bts.setGravity(Gravity.CENTER);
         TextView sim = Ui.botao(this, "Atualizar agora", true);
         TextView depois = Ui.botao(this, "Depois", false);
         bts.addView(sim);
         LinearLayout.LayoutParams ld = new LinearLayout.LayoutParams(-2, -2);
-        ld.leftMargin = Ui.px(24);
+        ld.leftMargin = Ui.px(20);
         bts.addView(depois, ld);
         LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(-2, -2);
-        lb.topMargin = Ui.px(44);
+        lb.topMargin = Ui.px(52);
         caixa.addView(bts, lb);
-        f.addView(caixa, new FrameLayout.LayoutParams(Ui.px(820), -2, Gravity.CENTER));
+        f.addView(caixa, new FrameLayout.LayoutParams(Ui.px(760), -2, Gravity.CENTER));
         sim.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 fecharPorCima();
