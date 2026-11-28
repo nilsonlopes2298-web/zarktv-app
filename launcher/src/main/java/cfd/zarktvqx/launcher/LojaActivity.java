@@ -32,7 +32,7 @@ public class LojaActivity extends Activity {
                         @Override public void onClick(View v) {
                             if (tem && Ui.abrirApp(LojaActivity.this, pacote)) return;
                             Toast.makeText(LojaActivity.this, "Instalando " + a.optString("nome") + "…", Toast.LENGTH_SHORT).show();
-                            SincronizarService.instalarApp(LojaActivity.this, a.optString("url"), a.optString("sha256"), a.optString("nome"));
+                            SincronizarService.instalarApp(LojaActivity.this, a.optString("url"), a.optString("sha256"), a.optString("nome"), pacote);
                         }
                     }));
         }

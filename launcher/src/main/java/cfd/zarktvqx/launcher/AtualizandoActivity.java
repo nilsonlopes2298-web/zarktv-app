@@ -25,26 +25,27 @@ public class AtualizandoActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
         col.setBackgroundColor(Ui.FUNDO);
-        col.addView(Ui.marca(this, 96));
-        texto = Ui.texto(this, "Instalando atualização", 34, Ui.BRANCO, false);
+        col.addView(Ui.marca(this, 72));
+        texto = Ui.texto(this, "Instalando", 40, Ui.BRANCO, true);
         LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(-2, -2);
-        lt.topMargin = Ui.px(64);
+        lt.topMargin = Ui.px(72);
         col.addView(texto, lt);
+        // Barra fina e arredondada: trilho cinza translúcido + preenchimento vermelho
         FrameLayout trilho = new FrameLayout(this);
-        trilho.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_2, 8));
+        trilho.setBackgroundDrawable(Ui.caixa(0x1AFFFFFF, 999));
         barra = new View(this);
-        barra.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 8));
+        barra.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 999));
         trilho.addView(barra, new FrameLayout.LayoutParams(0, -1));
-        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(Ui.px(760), Ui.px(12));
-        lb.topMargin = Ui.px(40);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(Ui.px(680), Ui.px(8));
+        lb.topMargin = Ui.px(44);
         col.addView(trilho, lb);
         pc = Ui.texto(this, "", 24, Ui.CINZA, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = Ui.px(16);
+        lp.topMargin = Ui.px(22);
         col.addView(pc, lp);
-        TextView aviso = Ui.texto(this, "Não desligue a box", 26, Ui.VERMELHO, true);
+        TextView aviso = Ui.texto(this, "Mantenha a box ligada", 22, Ui.CINZA_FRACO, false);
         LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(-2, -2);
-        la.topMargin = Ui.px(64);
+        la.topMargin = Ui.px(72);
         col.addView(aviso, la);
         setContentView(col);
     }
@@ -74,13 +75,13 @@ public class AtualizandoActivity extends Activity {
             if (p >= 0 && p < 100) {
                 pc.setText("Baixando " + p + "%");
                 FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) barra.getLayoutParams();
-                l.width = Ui.px(760) * p / 100;
+                l.width = Ui.px(680) * p / 100;
                 barra.setLayoutParams(l);
             } else if (p >= 100) {
                 // baixou: agora instala (esse passo não tem %, então mostra "aguarde" pulsando)
                 pc.setText("Instalando, aguarde uns segundos…");
                 FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) barra.getLayoutParams();
-                l.width = Ui.px(760);
+                l.width = Ui.px(680);
                 barra.setLayoutParams(l);
                 pulso = !pulso;
                 barra.setAlpha(pulso ? 1f : 0.4f);

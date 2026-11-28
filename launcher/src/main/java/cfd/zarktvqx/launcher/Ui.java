@@ -81,14 +81,26 @@ public final class Ui {
     }
 
     /** Fundo com borda vermelha sólida quando focado (sem brilho espalhado). */
+    /** Foco limpo e minimalista: no foco o item CLAREIA um pouco e ganha uma borda branca bem sutil
+     *  (nada de borda vermelha grossa). Combina com o "cresce ao focar". */
     public static Drawable focavel(int cor, float raio) {
-        GradientDrawable foco = caixa(cor, raio);
-        foco.setStroke(px(4), VERMELHO);
+        GradientDrawable foco = caixa(clarear(cor), raio);
+        foco.setStroke(px(2), 0x40FFFFFF);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, foco);
         s.addState(new int[]{android.R.attr.state_pressed}, foco);
         s.addState(new int[]{}, caixa(cor, raio));
         return s;
+    }
+
+    /** Deixa uma cor um tom mais clara (para o estado de foco). */
+    public static int clarear(int c) {
+        int a = (c >>> 24) & 0xFF, r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+        if (a == 0) a = 0xFF; // cor sem alfa explícito é opaca
+        r = Math.min(255, r + 42);
+        g = Math.min(255, g + 42);
+        b = Math.min(255, b + 42);
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     /** Leve aumento ao focar (150 ms). */

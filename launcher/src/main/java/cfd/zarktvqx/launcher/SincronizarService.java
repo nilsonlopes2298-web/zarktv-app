@@ -418,14 +418,30 @@ public class SincronizarService extends Service {
         }).start();
     }
 
-    /** Instalar um app escolhido na lojinha ou no cartão (YouTube/ZarkPlay que ainda não tem). */
+    /** Instalar um app escolhido na lojinha ou no cartão (YouTube/ZarkPlay que ainda não tem).
+     *  pacote != null (lojinha): depois de instalar, já fixa o app na tela inicial. */
     static void instalarApp(final Context c, final String url, final String sha, final String nome) {
+        instalarApp(c, url, sha, nome, null);
+    }
+
+    static void instalarApp(final Context c, final String url, final String sha, final String nome, final String pacote) {
         new Thread(new Runnable() {
             @Override public void run() {
                 Rede.preparar(c);
-                baixarEInstalar(c, url, sha, nome, true);
+                String erro = baixarEInstalar(c, url, sha, nome, true);
+                if (erro == null && pacote != null && pacote.length() > 0 && !ehAppPrincipal(pacote)) {
+                    HomeActivity.fixar(c, pacote, true); // já aparece na tela inicial
+                }
                 avisarTela(c);
             }
         }).start();
+    }
+
+    /** Apps que já têm cartão fixo na tela inicial (não precisam ser fixados de novo). */
+    static boolean ehAppPrincipal(String p) {
+        for (String x : HomeActivity.ZARKPLAY) if (x.equals(p)) return true;
+        for (String x : HomeActivity.UNITV) if (x.equals(p)) return true;
+        for (String x : HomeActivity.YOUTUBE) if (x.equals(p)) return true;
+        return false;
     }
 }
