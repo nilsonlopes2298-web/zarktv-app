@@ -421,13 +421,11 @@ public class HomeActivity extends Activity {
         quadro.setFocusable(true);
         quadro.setClickable(true);
         if (idTopo != -1) quadro.setNextFocusUpId(idTopo); // subir leva para a engrenagem/perfil
-        // App com ícone próprio (YouTube, UniTV...) fica em fundo neutro, sem nada por cima
-        boolean iconeReal = temIconeReal(pacotes);
-        quadro.setBackgroundDrawable(Ui.focavel(iconeReal ? Ui.SUPERFICIE_2 : cor, 28));
+        // Minimalista: só o ícone, sem cartão/fundo atrás. O foco é mostrado pelo ícone aumentando.
         View icone = iconeDoCartao(chave, pacotes);
-        int tam = Ui.px(104); // ícone no tamanho normal, preenchendo o cartão (sem espaçozão vazio)
+        int tam = Ui.px(112);
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
-        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(150), Ui.px(150))); // tile quadrado, padrão de app
+        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(132), Ui.px(132)));
 
         final TextView rotulo = Ui.texto(this, nome, 22, Ui.CINZA, false);
         LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-2, -2);
@@ -447,7 +445,7 @@ public class HomeActivity extends Activity {
 
         quadro.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean tem) {
-                quadro.animate().scaleX(tem ? 1.06f : 1f).scaleY(tem ? 1.06f : 1f).setDuration(150).start();
+                quadro.animate().scaleX(tem ? 1.18f : 1f).scaleY(tem ? 1.18f : 1f).setDuration(150).start();
                 rotulo.setTextColor(tem ? Ui.BRANCO : Ui.CINZA);
             }
         });
@@ -465,8 +463,8 @@ public class HomeActivity extends Activity {
             });
         }
 
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(150), -2);
-        l.rightMargin = Ui.px(30);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(132), -2);
+        l.rightMargin = Ui.px(40); // mais respiro entre os ícones (minimalista)
         fileira.addView(c, l);
     }
 

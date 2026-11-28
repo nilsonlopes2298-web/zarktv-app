@@ -139,12 +139,20 @@ public class SincronizarService extends Service {
             Controle.definirDns(r.optString("dns1", "8.8.8.8"), r.optString("dns2", "1.1.1.1"));
         }
 
-        // 4) Esconde os apps que você marcou como lixo
+        // 4) Limpa os apps marcados como lixo (TV Express, Netflix, Kodi...).
+        //    Box minha (controle total): DESINSTALA. Box do cliente: só esconde (reversível).
         JSONArray lixo = r.optJSONArray("lixo");
         if (lixo != null && Controle.silencioso(c)) {
+            boolean minha = r.optBoolean("controle_total");
             for (int i = 0; i < lixo.length(); i++) {
                 String p = lixo.optString(i);
-                if (p.length() > 0 && Box.instalado(c, p)) Controle.esconder(c, p, true);
+                if (p.length() == 0 || !Box.instalado(c, p)) continue;
+                if (minha) {
+                    String e = Controle.desinstalar(c, p);
+                    if (e != null) Controle.esconder(c, p, true); // app do sistema: não dá pra desinstalar, então esconde
+                } else {
+                    Controle.esconder(c, p, true);
+                }
             }
         }
 
