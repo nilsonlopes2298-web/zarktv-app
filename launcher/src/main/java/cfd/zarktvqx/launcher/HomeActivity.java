@@ -438,11 +438,13 @@ public class HomeActivity extends Activity {
         quadro.setFocusable(true);
         quadro.setClickable(true);
         if (idTopo != -1) quadro.setNextFocusUpId(idTopo); // subir leva para a engrenagem/perfil
-        // Minimalista: só o ícone, sem cartão/fundo atrás. O foco é mostrado pelo ícone aumentando.
+        // Todos os ícones no MESMO tamanho: tile quadrado arredondado uniforme (estilo ZarkTV).
+        // Assim nenhum fica maior que o outro, mesmo que a arte do app tenha margem interna.
+        quadro.setBackgroundDrawable(Ui.focavel(Ui.SUPERFICIE_2, 32));
         View icone = iconeDoCartao(chave, pacotes);
-        int tam = Ui.px(112);
+        int tam = Ui.px(120);
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
-        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(132), Ui.px(132)));
+        c.addView(quadro, new LinearLayout.LayoutParams(Ui.px(136), Ui.px(136)));
 
         final TextView rotulo = Ui.texto(this, nome, 22, Ui.CINZA, false);
         LinearLayout.LayoutParams lr = new LinearLayout.LayoutParams(-2, -2);
@@ -454,7 +456,7 @@ public class HomeActivity extends Activity {
         if (versao != null) {
             String txt = nome.length() > 12 ? "versão " + versao : nome + " versão " + versao;
             TextView tv = Ui.texto(this, txt, 17, Ui.CINZA_FRACO, false);
-            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(150), -2);
+            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(136), -2);
             lv.topMargin = Ui.px(4);
             tv.setGravity(Gravity.CENTER_HORIZONTAL);
             c.addView(tv, lv);
@@ -480,7 +482,7 @@ public class HomeActivity extends Activity {
             });
         }
 
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(132), -2);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(136), -2);
         l.rightMargin = Ui.px(40); // mais respiro entre os ícones (minimalista)
         fileira.addView(c, l);
     }
