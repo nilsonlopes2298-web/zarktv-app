@@ -321,6 +321,14 @@ public final class Controle {
     // ---------- Limpeza da box (só box "minha", modos dona/root) ----------
 
     /** Partes do sistema que nunca são mexidas (a box precisa delas para funcionar). */
+    /** Apps de sistema COM ícone que mesmo assim ficam (teclado, configurações, entradas de TV, provisão). */
+    static boolean ehTecladoOuConfig(String p) {
+        String l = p.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("inputmethod") || l.contains("keyboard") || l.contains(".ime") || l.contains("latin") || l.contains("gboard")
+                || l.contains("settings") || l.contains("tvsetting") || l.contains("tv.settings")
+                || l.contains("tvinput") || l.contains("inputsource") || l.contains("provision") || l.contains("setupwizard");
+    }
+
     static boolean essencial(String p) {
         if (p.equals("android") || p.startsWith("com.android.")) return true;
         if (p.startsWith("com.google.android.gms") || p.startsWith("com.google.android.gsf")
@@ -365,12 +373,14 @@ public final class Controle {
                 if (desinstalar(c, p) == null) n++;
                 continue;
             }
-            if (essencial(p) || telas.contains(p)) continue;
+            // App de sistema SEM ícone (infra: provider/service/framework): deixa quieto.
             boolean temIcone = pm.getLaunchIntentForPackage(p) != null
                     || (Build.VERSION.SDK_INT >= 21 && pm.getLeanbackLaunchIntentForPackage(p) != null);
-            if (temIcone || instaladorDeFabrica(p)) {
-                if (esconder(c, p, true) == null) n++;
-            }
+            if (!temIcone && !instaladorDeFabrica(p)) continue;
+            // Aparece pro usuário (tem ícone) ou é loja/instalador de fábrica: ESCONDE,
+            // menos teclado, configurações, entradas de TV e as telas iniciais de fábrica (reserva).
+            if (telas.contains(p) || ehTecladoOuConfig(p)) continue;
+            if (esconder(c, p, true) == null) n++;
         }
         return n;
     }

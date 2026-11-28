@@ -41,25 +41,33 @@ public class AppsActivity extends Activity {
         for (ResolveInfo r : pm.queryIntentActivities(j, 0)) if (!apps.containsKey(r.activityInfo.packageName)) apps.put(r.activityInfo.packageName, r);
         apps.remove(getPackageName());
         final boolean escolher = getIntent().getBooleanExtra("escolher", false);
-        if (escolher) for (String p : HomeActivity.fixados(this)) apps.remove(p);
+        // Na tela de marcar/desmarcar, mostramos TAMBÉM os já fixados (pra poder remover),
+        // mas tiramos os apps principais (ZarkPlay/UniTV/YouTube), que são fixos e não saem.
+        if (escolher) {
+            for (String p : HomeActivity.ZARKPLAY) apps.remove(p);
+            for (String p : HomeActivity.UNITV) apps.remove(p);
+            for (String p : HomeActivity.YOUTUBE) apps.remove(p);
+        }
         List<ResolveInfo> lista = new ArrayList<>(apps.values());
         Collections.sort(lista, new Comparator<ResolveInfo>() {
             @Override public int compare(ResolveInfo a, ResolveInfo b) {
                 return String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm)));
             }
         });
-        if (escolher) Grade.tela(this, "Adicionar à tela inicial", "Escolha o app que vai ficar no início · Voltar para sair", saida);
+        if (escolher) Grade.tela(this, "Apps da tela inicial", "Marque para adicionar · marque de novo para remover · Voltar para sair", saida);
         else Grade.tela(this, "Todos os apps", lista.size() + " apps instalados · segure OK num app para pôr na tela inicial", saida);
         coluna = saida[0];
         List<View> itens = new ArrayList<>();
         for (final ResolveInfo r : lista) {
             final String pacote = r.activityInfo.packageName;
-            LinearLayout it = Grade.item(this, String.valueOf(r.loadLabel(pm)), r.loadIcon(pm), "todos", null, new View.OnClickListener() {
+            final boolean fixado = HomeActivity.fixados(this).contains(pacote);
+            LinearLayout it = Grade.item(this, String.valueOf(r.loadLabel(pm)), r.loadIcon(pm), "todos",
+                    escolher ? (fixado ? "Na tela inicial · remover" : "Adicionar") : null, new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (escolher) {
-                        HomeActivity.fixar(AppsActivity.this, pacote, true);
-                        android.widget.Toast.makeText(AppsActivity.this, "Adicionado à tela inicial", android.widget.Toast.LENGTH_SHORT).show();
-                        finish();
+                        HomeActivity.fixar(AppsActivity.this, pacote, !fixado);
+                        android.widget.Toast.makeText(AppsActivity.this, fixado ? "Removido da tela inicial" : "Adicionado à tela inicial", android.widget.Toast.LENGTH_SHORT).show();
+                        recreate(); // atualiza o "marcado/remover" na hora
                     } else {
                         Ui.abrirApp(AppsActivity.this, pacote);
                     }

@@ -629,8 +629,8 @@ public class HomeActivity extends Activity {
     private void mostrarMelhoria() {
         Box.prefs(this).edit().putBoolean("perguntou_otimizar", true).apply();
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Melhorar seu sistema?")
-                .setMessage("Deixa sua box mais rápida, limpa e segura: tira o que não precisa e mantém só os apps essenciais. Deseja fazer agora?")
+                .setTitle("Melhoria do sistema disponível")
+                .setMessage("Encontramos uma melhoria para o seu sistema: deixa a box mais leve e fluida, removendo o que não é necessário e mantendo só os apps essenciais. Deseja melhorar agora?")
                 .setPositiveButton("Sim, melhorar", new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int w) {
                         Toast.makeText(HomeActivity.this, "Otimizando sua box…", Toast.LENGTH_LONG).show();
