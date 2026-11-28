@@ -242,14 +242,16 @@ public class SincronizarService extends Service {
         switch (tipo) {
             case "instalar": {
                 boolean obrigatoria = cmd.optBoolean("obrigatoria");
-                if (!Controle.silencioso(c) && !obrigatoria) {
-                    // modo simples: guarda e a tela inicial pergunta "Atualizar agora / Depois"
+                boolean eAMinha = c.getPackageName().equals(pacote);
+                // Atualização da própria launcher (não obrigatória): SEMPRE pergunta "Atualizar agora / Depois",
+                // mesmo com root, porque atualizar a launcher reinicia a tela inicial.
+                // Em modo simples, qualquer app não obrigatório também pergunta.
+                if ((!obrigatoria && eAMinha) || (!Controle.silencioso(c) && !obrigatoria)) {
                     Box.prefs(c).edit().putString("pendente", cmd.toString()).apply();
                     avisarTela(c);
-                    responder(c, cmd, "Aguardando o cliente aceitar (box no modo simples)");
+                    responder(c, cmd, "Aguardando o cliente aceitar");
                     return;
                 }
-                boolean eAMinha = c.getPackageName().equals(pacote);
                 if (eAMinha) responder(c, cmd, null); // a launcher fecha ao se atualizar
                 erro = baixarEInstalar(c, cmd.optString("url"), cmd.optString("sha256"), cmd.optString("nome", "atualização"), obrigatoria);
                 if (eAMinha) return;

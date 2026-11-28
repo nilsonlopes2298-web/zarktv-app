@@ -790,6 +790,9 @@ ${a.auto === false ? '<button class="cinza pequeno">Ligar atualização automát
 Para atualizar a própria launcher, suba o APK dela aqui (ou deixe ligada a atualização automática pelo GitHub na aba "Tela da box").</p>
 <label>Nome que aparece</label><input id="nome" placeholder="Ex.: ZarkPlay">
 <input type="file" id="arq" accept=".apk"><button id="subir" onclick="subir()">Subir APK</button> <span id="st" class="dica"></span></div>
+<div class="card"><h2>Atualização da ZarkTV Launcher</h2><p class="dica">Versão mais nova no GitHub: <b>${ultimaLauncher ? esc(ultimaLauncher.version) : '—'}</b>. As boxes atualizam sozinhas aos poucos; aqui você força em todas agora. Elas perguntam "Atualizar agora / Depois" (marque obrigatória para instalar na hora).</p>
+<form method="post" action="/boxes/admin/apks/launcher-todas"><label class="chk"><input type="checkbox" name="obrigatoria" value="1"> obrigatória (instala na hora, sem perguntar)</label>
+<button class="cinza" onclick="return confirm('Enviar a atualização da launcher para todas as boxes?')">Atualizar a launcher em todas as boxes</button></form></div>
 <div class="card"><h2>Pegar a versão nova de uma box (sem você ter o APK)</h2><p class="dica">Deixe UMA box sua atualizar o app sozinho (ex.: o UniTV atualiza pra 4.22). O painel pega esse APK novo dessa box e manda pra todas as outras — automático. Essa box precisa estar marcada como <b>minha</b>.</p>
 <form method="post" action="/boxes/admin/apks/checar"><button class="cinza">Conferir links de atualização agora</button></form></div>
 <div class="card"><h1>Biblioteca</h1>${lib.length ? `<table>${linhas}</table>` : '<p class="dica">Nenhum APK ainda.</p>'}</div>
@@ -1085,6 +1088,20 @@ async function admin(req, res, rota, url) {
     salvarConfig(cfg);
     if (item.atualizarUrl) checarAtualizacoesApps().catch(() => {});
     return voltar(res, '/boxes/admin/tela?ok=App+adicionado.');
+  }
+  if (req.method === 'POST' && rota === '/boxes/admin/apks/launcher-todas') {
+    const c = await lerCorpo(req);
+    if (!ultimaLauncher || !ultimaLauncher.codigo) { await conferirLauncherGithub(); }
+    if (!ultimaLauncher || !ultimaLauncher.codigo) return voltar(res, '/boxes/admin/apks?ok=' + encodeURIComponent('Ainda não achei a versão nova da launcher no GitHub. Tente de novo em instantes.'));
+    const obrig = c.obrigatoria === '1';
+    let n = 0;
+    for (const box of Object.values(BOXES)) {
+      const atual = Number((box.ficha || {}).launcher_codigo || 0);
+      if (atual >= Number(ultimaLauncher.codigo)) continue;
+      novoComando(box, { tipo: 'instalar', pacote: PACOTE_LAUNCHER, nome: 'ZarkTV Launcher ' + ultimaLauncher.version, url: ultimaLauncher.url, sha256: ultimaLauncher.sha256, obrigatoria: obrig, auto: true });
+      n++;
+    }
+    return voltar(res, '/boxes/admin/apks?ok=' + encodeURIComponent('Atualização da launcher enviada para ' + n + ' box(es).'));
   }
   if (req.method === 'POST' && rota === '/boxes/admin/apks/checar') {
     const rr = await checarAtualizacoesApps();
