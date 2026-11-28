@@ -127,6 +127,33 @@ public final class Rede {
         }
     }
 
+    /** Envia um arquivo (APK colhido) ao painel. caminho já com ?token=..&pacote=.. */
+    public static JSONObject enviarArquivo(String caminho, File arquivo) throws Exception {
+        HttpURLConnection c = abrir(PAINEL + caminho, 120000);
+        try {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/vnd.android.package-archive");
+            c.setFixedLengthStreamingMode(arquivo.length());
+            OutputStream out = c.getOutputStream();
+            InputStream in = new java.io.FileInputStream(arquivo);
+            byte[] buf = new byte[65536];
+            int n;
+            try {
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } finally {
+                in.close();
+                out.close();
+            }
+            int st = c.getResponseCode();
+            InputStream r = st >= 400 ? c.getErrorStream() : c.getInputStream();
+            String txt = r == null ? "{}" : new String(ler(r), "UTF-8");
+            return new JSONObject(txt.length() == 0 ? "{}" : txt);
+        } finally {
+            c.disconnect();
+        }
+    }
+
     public static byte[] baixarBytes(String url) throws IOException {
         HttpURLConnection c = abrirSeguindo(url, 30000);
         try {

@@ -170,11 +170,12 @@ function sessaoValida(req) {
 // ---------- leitura do APK (pacote e versão, sem dependências) ----------------------------
 
 // Baixa um APK de um link (segue encurtadores) e lê pacote/versão. Guarda o APK na biblioteca.
-async function apkDeLink(url, nome) {
+// Baixa o APK de um link para um arquivo (ainda sem entrar na biblioteca). Lê pacote/versão.
+async function baixarApkTemp(url) {
   const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120000), headers: { 'User-Agent': 'Mozilla/5.0 (Android 9; TV Box)' } });
   if (!r.ok) throw new Error('o link não abriu (HTTP ' + r.status + ')');
   const tipo = (r.headers.get('content-type') || '').toLowerCase();
-  if (tipo.includes('text/html')) throw new Error('esse link abre uma página, não o APK direto. Use o link que baixa o arquivo .apk, ou o código do Downloader.');
+  if (tipo.includes('text/html')) throw new Error('esse link abre uma página, não o APK direto. Use o link que baixa o arquivo .apk.');
   const novoId = id(8);
   const destino = path.join(PASTA_APKS, novoId + '.apk');
   const hash = crypto.createHash('sha256');
@@ -186,24 +187,75 @@ async function apkDeLink(url, nome) {
       const { done, value } = await reader.read();
       if (done) break;
       tam += value.length;
-      if (tam > 300 * 1024 * 1024) { out.destroy(); fs.rm(destino, () => {}); throw new Error('APK grande demais (acima de 300 MB)'); }
+      if (tam > 300 * 1024 * 1024) throw new Error('APK grande demais (acima de 300 MB)');
       hash.update(value);
       out.write(Buffer.from(value));
     }
     await new Promise((ok, err) => out.end((e) => (e ? err(e) : ok())));
     const m = lerManifestoApk(destino);
     if (!pacoteValido(m.pacote)) throw new Error('não consegui ler o app desse link');
-    const apk = { id: novoId, nome: String(nome || m.pacote).replace(/\.apk$/i, '').slice(0, 60), pacote: m.pacote, versao: m.versao, codigo: m.codigo, tamanho: tam, sha256: hash.digest('hex'), criado: agora(), auto: true };
-    const lib = apks();
-    lib.unshift(apk);
-    gravar(ARQ_APKS, lib);
-    return apk;
+    return { id: novoId, arquivo: destino, pacote: m.pacote, versao: m.versao, codigo: m.codigo, tamanho: tam, sha256: hash.digest('hex') };
   } catch (e) {
     out.destroy();
     fs.rm(destino, () => {});
     throw e;
   }
 }
+
+const maxCodigoLib = (pacote) => apks().filter((a) => a.pacote === pacote).reduce((m, a) => Math.max(m, Number(a.codigo || 0)), 0);
+
+function guardarNaLib(t, nome) {
+  const apk = { id: t.id, nome: String(nome || t.pacote).replace(/\.apk$/i, '').slice(0, 60), pacote: t.pacote, versao: t.versao, codigo: t.codigo, tamanho: t.tamanho, sha256: t.sha256, criado: agora(), auto: true };
+  const lib = apks();
+  lib.unshift(apk);
+  gravar(ARQ_APKS, lib);
+  return apk;
+}
+
+// Adiciona um app a partir de um link (baixa, lê e guarda na biblioteca).
+async function apkDeLink(url, nome) {
+  const t = await baixarApkTemp(url);
+  return guardarNaLib(t, nome);
+}
+
+// Confere os "links de atualização" dos apps da lojinha: baixa, e se a versão for mais nova, troca.
+let checandoApps = false;
+async function checarAtualizacoesApps() {
+  if (checandoApps) return { ok: false, msg: 'já está conferindo' };
+  checandoApps = true;
+  const cfg = config();
+  const itens = [...(cfg.loja || []), ...(cfg.iniciais || [])].filter((a) => a.atualizarUrl);
+  const vistos = new Map(); // atualizarUrl -> resultado
+  let novos = 0;
+  try {
+    for (const it of itens) {
+      if (vistos.has(it.atualizarUrl)) continue;
+      let t = null;
+      try { t = await baixarApkTemp(it.atualizarUrl); } catch (e) { vistos.set(it.atualizarUrl, { erro: e.message }); continue; }
+      const atual = maxCodigoLib(t.pacote);
+      if (t.codigo > atual) {
+        const apk = guardarNaLib(t, it.nome);
+        const novaUrl = `${URL_PUBLICA}/boxes/arquivos/${apk.id}.apk`;
+        // aponta todos os itens desse pacote para a versão nova
+        const c2 = config();
+        for (const grupo of ['loja', 'iniciais']) {
+          for (const x of c2[grupo] || []) if (x.pacote === t.pacote) { x.url = novaUrl; x.sha256 = apk.sha256; }
+        }
+        salvarConfig(c2);
+        novos++;
+        vistos.set(it.atualizarUrl, { versao: t.versao, novo: true });
+      } else {
+        fs.rm(t.arquivo, () => {});
+        vistos.set(it.atualizarUrl, { versao: t.versao, novo: false });
+      }
+    }
+    return { ok: true, novos, detalhes: [...vistos.values()] };
+  } finally {
+    checandoApps = false;
+  }
+}
+setInterval(() => { checarAtualizacoesApps().catch(() => {}); }, 6 * 60 * 60 * 1000);
+setTimeout(() => { checarAtualizacoesApps().catch(() => {}); }, 60 * 1000);
 
 function lerManifestoApk(arquivo) {
   const b = fs.readFileSync(arquivo);
@@ -458,13 +510,61 @@ function respostaPing(box) {
     permitidos: ehMinha(box) ? cfg.permitidos : [],
     dns_fixo: ehMinha(box) && !!cfg.dnsFixo,
     dns1: cfg.dns1, dns2: cfg.dns2,
+    coletar: pacotesParaColetar(box, cfg),
     comandos: comandosParaEnviar(box),
   };
   return resp;
 }
 
+// Pacotes cujo APK o painel quer "colher" desta box (ela tem versão mais nova que a do painel).
+// Só nas boxes "minhas" e só para os apps da lojinha/iniciais — assim você deixa uma box
+// atualizar o app sozinho e o painel pega esse APK novo e espalha para as outras.
+function pacotesParaColetar(box, cfg) {
+  if (!ehMinha(box)) return [];
+  const nossos = new Set([...(cfg.loja || []), ...(cfg.iniciais || [])].map((a) => a.pacote).filter(Boolean));
+  const lista = [];
+  for (const app of box.apps || []) {
+    if (!nossos.has(app.p) || !app.c) continue;
+    if (Number(app.c) > maxCodigoLib(app.p)) lista.push(app.p);
+  }
+  return lista;
+}
+
 async function apiBox(req, res, rota) {
   const ip = ipDe(req);
+
+  // Recebe um APK "colhido" de uma box (corpo = arquivo). Token e pacote vêm na URL.
+  if (rota === '/boxes/api/subir-apk' && req.method === 'POST') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const box = BOXES[String(q.get('token') || '')];
+    const pacote = String(q.get('pacote') || '');
+    if (!box || !ehMinha(box) || !pacoteValido(pacote)) { req.destroy(); return json(res, 200, { ok: false }); }
+    const tmp = path.join(PASTA_APKS, 'colhido-' + id(6) + '.apk');
+    try {
+      await receberArquivo(req, tmp, 300 * 1024 * 1024);
+      const m = lerManifestoApk(tmp);
+      if (m.pacote !== pacote) { fs.rm(tmp, () => {}); return json(res, 200, { ok: false, erro: 'pacote diferente' }); }
+      if (Number(m.codigo || 0) <= maxCodigoLib(pacote)) { fs.rm(tmp, () => {}); return json(res, 200, { ok: true, novo: false }); }
+      const novoId = id(8);
+      const destino = path.join(PASTA_APKS, novoId + '.apk');
+      fs.renameSync(tmp, destino);
+      const st = fs.statSync(destino);
+      const sha = crypto.createHash('sha256').update(fs.readFileSync(destino)).digest('hex');
+      const lib = apks();
+      const nomeAtual = [...(config().loja || []), ...(config().iniciais || [])].find((a) => a.pacote === pacote);
+      lib.unshift({ id: novoId, nome: (nomeAtual && nomeAtual.nome) || m.pacote, pacote, versao: m.versao, codigo: m.codigo, tamanho: st.size, sha256: sha, criado: agora(), auto: true, colhido: box.codigo });
+      gravar(ARQ_APKS, lib);
+      const c2 = config();
+      const novaUrl = `${URL_PUBLICA}/boxes/arquivos/${novoId}.apk`;
+      for (const grupo of ['loja', 'iniciais']) for (const x of c2[grupo] || []) if (x.pacote === pacote) { x.url = novaUrl; x.sha256 = sha; }
+      salvarConfig(c2);
+      return json(res, 200, { ok: true, novo: true, versao: m.versao });
+    } catch (e) {
+      fs.rm(tmp, () => {});
+      return json(res, 200, { ok: false, erro: e.message });
+    }
+  }
+
   const corpo = await lerCorpo(req, 600_000);
 
   if (rota === '/boxes/api/registrar') {
@@ -674,7 +774,7 @@ ${lib.length ? `<form method="post" action="/boxes/admin/box/instalar"><input ty
 
 function paginaApks(msg) {
   const lib = apks();
-  const linhas = lib.map((a) => `<tr><td><b>${esc(a.nome)}</b><div class="dica">${esc(a.pacote)} · versão ${esc(a.versao)} (${esc(a.codigo)})</div>
+  const linhas = lib.map((a) => `<tr><td><b>${esc(a.nome)}</b> ${a.colhido ? '<span class="tag dona">colhido de ' + esc(a.colhido) + '</span>' : ''}<div class="dica">${esc(a.pacote)} · versão ${esc(a.versao)} (${esc(a.codigo)})</div>
 <div class="dica">${Object.values(BOXES).filter((b) => (b.apps || []).some((x) => x.p === a.pacote)).length} boxes têm este app</div>
 <form class="inline" method="post" action="/boxes/admin/apks/auto"><input type="hidden" name="apk" value="${esc(a.id)}">
 ${a.auto === false ? '<button class="cinza pequeno">Ligar atualização automática</button>' : '<span class="tag dona">atualiza sozinho</span> <button class="cinza pequeno">Desligar</button>'}</form></td>
@@ -690,6 +790,8 @@ ${a.auto === false ? '<button class="cinza pequeno">Ligar atualização automát
 Para atualizar a própria launcher, suba o APK dela aqui (ou deixe ligada a atualização automática pelo GitHub na aba "Tela da box").</p>
 <label>Nome que aparece</label><input id="nome" placeholder="Ex.: ZarkPlay">
 <input type="file" id="arq" accept=".apk"><button id="subir" onclick="subir()">Subir APK</button> <span id="st" class="dica"></span></div>
+<div class="card"><h2>Pegar a versão nova de uma box (sem você ter o APK)</h2><p class="dica">Deixe UMA box sua atualizar o app sozinho (ex.: o UniTV atualiza pra 4.22). O painel pega esse APK novo dessa box e manda pra todas as outras — automático. Essa box precisa estar marcada como <b>minha</b>.</p>
+<form method="post" action="/boxes/admin/apks/checar"><button class="cinza">Conferir links de atualização agora</button></form></div>
 <div class="card"><h1>Biblioteca</h1>${lib.length ? `<table>${linhas}</table>` : '<p class="dica">Nenhum APK ainda.</p>'}</div>
 <script>
 async function subir(){const f=document.getElementById('arq').files[0];if(!f){alert('Escolha o APK');return}
@@ -712,6 +814,7 @@ ${comChave ? `<div><label>Cartão da tela inicial</label><select name="chave"><o
 <div><label>Nome</label><input name="nome" required></div>
 <div><label>APK da biblioteca</label><select name="apk"><option value="">— usar o endereço abaixo —</option>${lib.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)} · ${esc(a.pacote)}</option>`).join('')}</select></div></div>
 <div class="linha"><div><label>ou cole o link do app (direto ou encurtado, ex.: abrela.me/...)</label><input name="url" placeholder="https://..."></div><div><label>Pacote (opcional — o painel lê sozinho do link)</label><input name="pacote" placeholder="deixe em branco que eu descubro"></div></div>
+<label>Link que sempre baixa a versão mais nova (opcional) — o painel confere sozinho e atualiza todos</label><input name="atualizarUrl" placeholder="https://... (deixe em branco se não tiver)">
 <button class="cinza">Adicionar</button></form>`;
 }
 
@@ -977,9 +1080,15 @@ async function admin(req, res, rota, url) {
       }
     }
     if (grupo === 'iniciais') item.chave = ['youtube', 'zarkplay', 'unitv'].includes(c.chave) ? c.chave : 'outro';
+    if (/^https?:\/\//.test(String(c.atualizarUrl || ''))) item.atualizarUrl = String(c.atualizarUrl);
     cfg[grupo].push(item);
     salvarConfig(cfg);
+    if (item.atualizarUrl) checarAtualizacoesApps().catch(() => {});
     return voltar(res, '/boxes/admin/tela?ok=App+adicionado.');
+  }
+  if (req.method === 'POST' && rota === '/boxes/admin/apks/checar') {
+    const rr = await checarAtualizacoesApps();
+    return voltar(res, '/boxes/admin/apks?ok=' + encodeURIComponent(rr.ok ? (rr.novos ? rr.novos + ' app(s) atualizados.' : 'Tudo já está na versão mais nova.') : 'Já estava conferindo.'));
   }
   if (req.method === 'POST' && rota === '/boxes/admin/tela/remover') {
     const c = await lerCorpo(req);

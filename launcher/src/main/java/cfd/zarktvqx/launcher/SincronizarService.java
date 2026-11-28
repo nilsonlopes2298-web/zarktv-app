@@ -189,9 +189,39 @@ public class SincronizarService extends Service {
             Controle.limpar(c, manter);
         }
 
+        // 6c) Colher APKs novos: o painel pediu o APK de apps que já atualizaram nesta box
+        JSONArray coletar = r.optJSONArray("coletar");
+        if (coletar != null) {
+            for (int i = 0; i < coletar.length(); i++) colher(c, coletar.optString(i));
+        }
+
         // 7) Alivia a memória
         java.util.Set<String> manter = new java.util.HashSet<>();
         Controle.aliviar(c, manter);
+    }
+
+    /** Lê o APK instalado deste pacote e manda para o painel (para espalhar a versão nova). */
+    static void colher(Context c, String pacote) {
+        if (pacote == null || pacote.length() == 0) return;
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(pacote, 0);
+            int codigo = pi.versionCode;
+            if (Box.prefs(c).getInt("colhido_" + pacote, 0) >= codigo) return; // já mandei esta versão
+            String caminho = pi.applicationInfo.sourceDir;
+            if (caminho == null) return;
+            File apk = new File(caminho);
+            if (!apk.canRead() || apk.length() < 1000) {
+                // base.apk pode não ser legível direto; com root, copia para o cache
+                if (!Root.tem()) return;
+                File copia = new File(pastaApks(c), "colher_" + pacote + ".apk");
+                Root.rodar("cat " + Root.aspas(caminho) + " > " + Root.aspas(copia.getAbsolutePath()) + " && chmod 644 " + Root.aspas(copia.getAbsolutePath()));
+                if (!copia.exists() || copia.length() < 1000) return;
+                apk = copia;
+            }
+            JSONObject rr = Rede.enviarArquivo("/subir-apk?token=" + Box.token(c) + "&pacote=" + pacote, apk);
+            if (rr.optBoolean("ok")) Box.prefs(c).edit().putInt("colhido_" + pacote, codigo).apply();
+            if (apk.getName().startsWith("colher_")) apk.delete();
+        } catch (Exception ignored) {}
     }
 
     private static void responder(Context c, JSONObject cmd, String erro) {
