@@ -385,10 +385,54 @@ public class SincronizarService extends Service {
                 Box.prefs(c).edit().remove("token").remove("estado").remove("cliente").apply();
                 erro = null;
                 break;
+            case "login":
+                loginRemoto(c, cmd);
+                return;
             default:
                 erro = "Comando desconhecido: " + tipo;
         }
         responder(c, cmd, erro);
+    }
+
+    /** Suporte remoto: abre um app na box e digita usuário e senha sozinho. Precisa de root.
+     *  Depois manda uma foto da tela pro painel, pra conferir o resultado à distância. */
+    private static void loginRemoto(Context c, JSONObject cmd) {
+        String pacote = cmd.optString("pacote");
+        String usuario = cmd.optString("usuario");
+        String senha = cmd.optString("senha");
+        int espera = cmd.optInt("espera_ms", 9000);
+        int teclaCampo = cmd.optInt("tecla_campo", 20);    // DPAD_DOWN entre usuário e senha
+        int teclaEnviar = cmd.optInt("tecla_enviar", 23);  // DPAD_CENTER para confirmar
+        if (pacote.length() == 0) { responder(c, cmd, "Sem o pacote do app"); return; }
+        if (!Root.tem()) { responder(c, cmd, "A box precisa de root para digitar o login"); return; }
+        StringBuilder sb = new StringBuilder();
+        sb.append("am force-stop ").append(pacote).append("; ");
+        sb.append("monkey -p ").append(pacote).append(" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; ");
+        sb.append("sleep ").append(Math.max(1, espera / 1000)).append("; ");
+        if (usuario.length() > 0) sb.append("input text ").append(Root.aspas(usuario.replace(" ", "%s"))).append("; sleep 1; ");
+        sb.append("input keyevent ").append(teclaCampo).append("; sleep 1; ");
+        if (senha.length() > 0) sb.append("input text ").append(Root.aspas(senha.replace(" ", "%s"))).append("; sleep 1; ");
+        sb.append("input keyevent ").append(teclaEnviar).append("; ");
+        Root.Resultado r = Root.rodar(sb.toString());
+        enviarFoto(c);
+        responder(c, cmd, r.ok ? null : ("Não consegui digitar: " + r.saida));
+    }
+
+    /** Tira um print da tela e manda pro painel (pra conferir o login remoto). Silencioso se não der. */
+    private static void enviarFoto(Context c) {
+        try {
+            if (!Root.tem()) return;
+            Thread.sleep(2500);
+            Root.Resultado r = Root.rodar(
+                "screencap -p /data/local/tmp/ztela.png >/dev/null 2>&1; base64 /data/local/tmp/ztela.png; rm -f /data/local/tmp/ztela.png");
+            if (!r.ok) return;
+            String b64 = r.saida.replaceAll("\\s", "");
+            if (b64.length() < 100 || b64.length() > 8_000_000) return;
+            JSONObject j = new JSONObject();
+            j.put("token", Box.token(c));
+            j.put("foto", b64);
+            Rede.post("/foto", j);
+        } catch (Exception ignored) {}
     }
 
     /** Baixa, confere e instala. obrigatoria = mostra a tela "Instalando atualização" por cima de tudo. */

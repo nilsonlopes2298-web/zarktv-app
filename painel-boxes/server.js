@@ -89,6 +89,7 @@ const salvarConfig = (c) => gravar(ARQ_CONFIG, c);
 
 // As boxes ficam na memória e vão para o disco a cada mudança (poucas centenas de boxes = arquivo pequeno).
 let BOXES = ler(ARQ_BOXES, {});
+const FOTOS = {}; // última foto da tela por token (só memória, não salva em disco)
 let gravarDepois = null;
 function salvarBoxes() {
   if (gravarDepois) return;
@@ -567,7 +568,7 @@ async function apiBox(req, res, rota) {
     }
   }
 
-  const corpo = await lerCorpo(req, 600_000);
+  const corpo = await lerCorpo(req, 9_000_000); // maior pra caber a foto da tela (base64) no login remoto
 
   if (rota === '/boxes/api/registrar') {
     if (limitar(ip, 30)) return json(res, 429, { erro: 'Muitas tentativas' });
@@ -642,6 +643,14 @@ async function apiBox(req, res, rota) {
       c.respondido = agora();
       salvarBoxes();
     }
+    return json(res, 200, { ok: true });
+  }
+
+  // A box mandou uma foto da tela (depois do login remoto). Fica só na memória.
+  if (rota === '/boxes/api/foto') {
+    const b64 = String(corpo.foto || '');
+    if (b64 && b64.length < 9_000_000) FOTOS[box.token] = { dados: b64, hora: agora() };
+    box.visto = agora();
     return json(res, 200, { ok: true });
   }
 
@@ -785,6 +794,14 @@ ${cli.usuario ? '<button class="cinza" name="acao" value="conferir">Conferir ven
 ${lib.length ? `<form method="post" action="/boxes/admin/box/instalar"><input type="hidden" name="t" value="${esc(box.token)}"><div class="linha"><div><select name="apk">${opcoesApk}</select></div></div>
 <label class="chk"><input type="checkbox" name="obrigatoria" value="1" checked> Atualização obrigatória (instala na hora, mostra "Instalando atualização")</label><button>Mandar para esta box</button></form>`
     : '<p class="dica">Suba um APK na aba <a href="/boxes/admin/apks">APKs</a> primeiro.</p>'}</div>
+
+<div class="card"><h2>🔐 Login remoto · ativar app a distância</h2>
+<p class="dica">A box abre o app sozinha e digita o usuário e a senha (precisa de root na box). Serve pra ativar o UniTV/app do cliente quando ele não consegue digitar. Peça ao cliente para fechar o app e deixar a box na tela inicial, depois envie aqui.</p>
+<form method="post" action="/boxes/admin/box/login"><input type="hidden" name="t" value="${esc(box.token)}">
+<div class="linha"><div><label>App (pacote)</label><input name="pacote" value="com.global.unitviptv"></div></div>
+<div class="linha"><div><label>Usuário</label><input name="usuario" autocomplete="off" autocapitalize="off" required></div><div><label>Senha</label><input name="senha" autocomplete="off" autocapitalize="off" required></div></div>
+<button>Enviar login para a box</button></form>
+${FOTOS[box.token] ? `<div style="margin-top:14px"><label>Foto da tela (${quando(FOTOS[box.token].hora)})</label><br><img src="/boxes/admin/box/foto?t=${esc(box.token)}&v=${FOTOS[box.token].hora}" alt="tela da box" style="max-width:100%;border:1px solid var(--linha);border-radius:12px"></div>` : '<p class="dica" style="margin-top:10px">A foto da tela da box aparece aqui depois que o login for enviado.</p>'}</div>
 
 <div class="card"><h2>Histórico de comandos</h2>${cmds ? `<table>${cmds}</table>` : '<p class="dica">Nenhum comando ainda.</p>'}</div>
 <div class="card"><h2>🛠️ Suporte remoto · apps desta box (${apps.length})</h2><p class="dica">"Esconder" e "Desinstalar" só funcionam sozinhos nos modos dona e root. "Lixo nas minhas" esconde o app em todas as boxes marcadas como suas.</p>
@@ -949,6 +966,11 @@ async function admin(req, res, rota, url) {
     const box = BOXES[url.searchParams.get('t') || ''];
     return box ? enviar(res, 200, paginaBox(box, ok)) : voltar(res, '/boxes/admin');
   }
+  if (req.method === 'GET' && rota === '/boxes/admin/box/foto') {
+    const f = FOTOS[url.searchParams.get('t') || ''];
+    if (!f) return enviar(res, 404, 'sem foto', 'text/plain');
+    return enviar(res, 200, Buffer.from(f.dados, 'base64'), 'image/png');
+  }
   if (req.method === 'GET' && rota === '/boxes/admin/apks') return enviar(res, 200, paginaApks(ok));
   if (req.method === 'GET' && rota === '/boxes/admin/tela') return enviar(res, 200, paginaTela(ok));
 
@@ -986,6 +1008,22 @@ async function admin(req, res, rota, url) {
     else if (c.acao === 'apagar') { delete BOXES[box.token]; salvarBoxes(); return voltar(res, '/boxes/admin?ok=Box+apagada.'); }
     salvarBoxes();
     return voltar(res, `/boxes/admin/box?t=${box.token}&ok=${encodeURIComponent(m)}`);
+  }
+  if (req.method === 'POST' && rota === '/boxes/admin/box/login') {
+    const c = await lerCorpo(req);
+    const box = BOXES[c.t];
+    if (!box) return voltar(res, '/boxes/admin');
+    const pacote = String(c.pacote || '').trim();
+    if (!pacoteValido(pacote)) return voltar(res, `/boxes/admin/box?t=${box.token}&ok=Pacote+inválido`);
+    const cmd = { tipo: 'login', pacote, usuario: String(c.usuario || '').slice(0, 120), senha: String(c.senha || '').slice(0, 120) };
+    const espera = parseInt(c.espera, 10);
+    if (espera) cmd.espera_ms = Math.max(2000, Math.min(30000, espera * 1000));
+    const tecla = parseInt(c.tecla_campo, 10);
+    if (tecla) cmd.tecla_campo = tecla;
+    // não repete login pendente igual: tira o antigo pendente do mesmo app e manda o novo
+    box.comandos = (box.comandos || []).filter((x) => !(x.status === 'pendente' && x.tipo === 'login' && x.pacote === pacote));
+    novoComando(box, cmd);
+    return voltar(res, `/boxes/admin/box?t=${box.token}&ok=${encodeURIComponent('Login enviado. A box abre o app e digita na próxima conversa (na hora, se a box estiver na tela inicial). A foto da tela aparece aqui depois.')}`);
   }
   if (req.method === 'POST' && rota === '/boxes/admin/box/instalar') {
     const c = await lerCorpo(req);
