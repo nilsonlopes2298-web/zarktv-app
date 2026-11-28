@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -56,9 +57,26 @@ public class EntrarActivity extends Activity {
         lb.topMargin = Ui.px(30);
         col.addView(bts, lb);
 
-        TextView cod = Ui.texto(this, "Box " + Box.codigo(this), 18, Ui.CINZA_FRACO, false);
+        // Botão para a pessoa buscar atualização da Launch na mão (caso ninguém force pelo painel)
+        TextView atualizar = Ui.botao(this, "Atualizar ZarkTV", false);
+        LinearLayout.LayoutParams lat = new LinearLayout.LayoutParams(-2, -2);
+        lat.topMargin = Ui.px(40);
+        col.addView(atualizar, lat);
+        atualizar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Toast.makeText(EntrarActivity.this, "Procurando atualização…", Toast.LENGTH_SHORT).show();
+                SincronizarService.buscarAtualizacaoLauncher(EntrarActivity.this, new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(EntrarActivity.this, "O ZarkTV já está na versão mais nova.", Toast.LENGTH_LONG).show();
+                    }
+                });
+                finish(); // volta pra tela inicial; se tiver versão nova, o aviso aparece lá
+            }
+        });
+
+        TextView cod = Ui.texto(this, "Box " + Box.codigo(this) + " · v" + BuildConfig.VERSION_NAME, 18, Ui.CINZA_FRACO, false);
         LinearLayout.LayoutParams lcod = new LinearLayout.LayoutParams(-2, -2);
-        lcod.topMargin = Ui.px(60);
+        lcod.topMargin = Ui.px(44);
         col.addView(cod, lcod);
         setContentView(col);
 

@@ -107,16 +107,14 @@ public final class Ui {
         b.setPadding(px(48), px(20), px(48), px(20));
         b.setFocusable(true);
         b.setClickable(true);
-        b.setBackgroundDrawable(focavel(principal ? VERMELHO : SUPERFICIE_2, 60));
-        if (principal) {
-            // botão vermelho: no foco ganha borda branca para aparecer
-            GradientDrawable foco = caixa(VERMELHO, 60);
-            foco.setStroke(px(4), BRANCO);
-            StateListDrawable st = new StateListDrawable();
-            st.addState(new int[]{android.R.attr.state_focused}, foco);
-            st.addState(new int[]{}, caixa(VERMELHO, 60));
-            b.setBackgroundDrawable(st);
-        }
+        // Pílula minimalista, sem borda: no foco fica mais viva e cresce (nada de borda branca cortada)
+        int base = principal ? VERMELHO : SUPERFICIE_2;
+        int foco = principal ? 0xFFFF4036 : SUPERFICIE_3;
+        StateListDrawable st = new StateListDrawable();
+        st.addState(new int[]{android.R.attr.state_focused}, caixa(foco, 999));
+        st.addState(new int[]{android.R.attr.state_pressed}, caixa(foco, 999));
+        st.addState(new int[]{}, caixa(base, 999));
+        b.setBackgroundDrawable(st);
         aumentarAoFocar(b, null);
         return b;
     }

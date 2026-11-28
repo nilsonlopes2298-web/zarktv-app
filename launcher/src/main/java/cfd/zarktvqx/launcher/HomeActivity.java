@@ -263,8 +263,11 @@ public class HomeActivity extends Activity {
 
         // Meus apps
         TextView titulo = Ui.texto(this, "Meus apps", 24, Ui.CINZA, true);
-        raiz.addView(titulo, pos(Ui.px(72), Ui.px(712), -2, -2));
+        FrameLayout.LayoutParams ltit = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        ltit.topMargin = Ui.px(804); // apps bem mais baixos, perto da base da TV
+        raiz.addView(titulo, ltit);
         fileira = new LinearLayout(this);
+        fileira.setGravity(Gravity.CENTER_HORIZONTAL); // apps centralizados
         fileira.setClipChildren(false);
         fileira.setClipToPadding(false);
         fileira.setPadding(Ui.px(20), Ui.px(16), Ui.px(20), Ui.px(8));
@@ -275,9 +278,11 @@ public class HomeActivity extends Activity {
         rolar.setHorizontalScrollBarEnabled(false);
         rolar.setClipChildren(false);
         rolar.setClipToPadding(false);
-        rolar.setFillViewport(false);
+        rolar.setFillViewport(true); // centraliza os apps quando cabem na tela
         rolar.addView(fileira);
-        raiz.addView(rolar, pos(Ui.px(52), Ui.px(748), Ui.px(1816), -2));
+        FrameLayout.LayoutParams lrol = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        lrol.topMargin = Ui.px(840);
+        raiz.addView(rolar, lrol);
         montarCartoes();
 
         // Aviso de vencimento e rodapé
@@ -290,8 +295,8 @@ public class HomeActivity extends Activity {
         lc.bottomMargin = Ui.px(52);
         raiz.addView(chip, lc);
         rodape = Ui.texto(this, "", 17, Ui.CINZA_FRACO, false);
-        FrameLayout.LayoutParams lr = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM);
-        lr.leftMargin = Ui.px(72);
+        FrameLayout.LayoutParams lr = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.BOTTOM);
+        lr.rightMargin = Ui.px(72);
         lr.bottomMargin = Ui.px(26);
         raiz.addView(rodape, lr);
 
@@ -388,7 +393,7 @@ public class HomeActivity extends Activity {
             try { nome = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(p, 0))); } catch (Exception ignored) {}
             cartao(nome, "fixado:" + p, new String[]{p}, Ui.SUPERFICIE_2);
         }
-        cartao("Lojinha ZarkTV", "lojinha", null, Ui.SUPERFICIE_3);
+        cartao("Lojinha", "lojinha", null, Ui.SUPERFICIE_3);
         cartao("Adicionar", "mais", null, Ui.SUPERFICIE_1);
         cartao("Todos os apps", "todos", null, Ui.SUPERFICIE_2);
         int alvo = focado >= 0 ? Math.min(focado, fileira.getChildCount() - 1) : 0;
@@ -451,16 +456,7 @@ public class HomeActivity extends Activity {
         lr.topMargin = Ui.px(12);
         c.addView(rotulo, lr);
 
-        // Versão embaixo (ex.: "UniTV versão 5.0"), quando o app está instalado
-        String versao = versaoDe(pacotes);
-        if (versao != null) {
-            String txt = nome.length() > 12 ? "versão " + versao : nome + " versão " + versao;
-            TextView tv = Ui.texto(this, txt, 17, Ui.CINZA_FRACO, false);
-            LinearLayout.LayoutParams lv = new LinearLayout.LayoutParams(Ui.px(136), -2);
-            lv.topMargin = Ui.px(4);
-            tv.setGravity(Gravity.CENTER_HORIZONTAL);
-            c.addView(tv, lv);
-        }
+        // (sem versão embaixo: só o nome do app; a versão aparece quando a pessoa abre o app)
 
         quadro.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v, boolean tem) {

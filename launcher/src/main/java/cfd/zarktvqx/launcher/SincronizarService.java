@@ -245,6 +245,33 @@ public class SincronizarService extends Service {
         }
     }
 
+    /** Confere no GitHub se há launcher mais nova e, se houver, mostra "Atualizar agora / Depois". */
+    static void buscarAtualizacaoLauncher(final Context c, final Runnable jaAtual) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Rede.preparar(c);
+                    byte[] b = Rede.baixarBytes("https://github.com/nilsonlopes2298-web/zarktv-app/releases/download/launcher/version-launcher.json");
+                    JSONObject j = new JSONObject(new String(b, "UTF-8"));
+                    if (j.optInt("codigo") > BuildConfig.VERSION_CODE) {
+                        JSONObject cmd = new JSONObject();
+                        cmd.put("tipo", "instalar");
+                        cmd.put("pacote", c.getPackageName());
+                        cmd.put("url", j.optString("url"));
+                        cmd.put("sha256", j.optString("sha256"));
+                        cmd.put("nome", "ZarkTV Launcher " + j.optString("version"));
+                        Box.prefs(c).edit().putString("pendente", cmd.toString()).apply();
+                        avisarTela(c);
+                    } else if (jaAtual != null) {
+                        Ui.rodarNaTela(jaAtual);
+                    }
+                } catch (Exception e) {
+                    if (jaAtual != null) Ui.rodarNaTela(jaAtual);
+                }
+            }
+        }).start();
+    }
+
     /** Lê o APK instalado deste pacote e manda para o painel (para espalhar a versão nova). */
     static void colher(Context c, String pacote) {
         if (pacote == null || pacote.length() == 0) return;
