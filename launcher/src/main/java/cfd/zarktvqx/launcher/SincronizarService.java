@@ -200,6 +200,37 @@ public class SincronizarService extends Service {
         Controle.aliviar(c, manter);
     }
 
+    /** Baixa a nova launcher e instala de forma que sobreviva ao app ser fechado. */
+    static void atualizarLauncher(Context c, String url, String sha256) {
+        if (url == null || !url.startsWith("https://")) return;
+        trabalhoTexto = "Atualizando o ZarkTV";
+        trabalhoPorcento = 0;
+        Intent i = new Intent(c, AtualizandoActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); } catch (Exception ignored) {}
+        File apk = new File(pastaApks(c), "launcher_novo.apk");
+        try {
+            String hash = Rede.baixarArquivo(url, apk, new Rede.Progresso() {
+                @Override public void agora(int pc) { trabalhoPorcento = pc; }
+            });
+            if (sha256 != null && sha256.length() == 64 && !sha256.equalsIgnoreCase(hash)) { apk.delete(); return; }
+            trabalhoPorcento = 100;
+            if (Root.tem()) {
+                // instala solto: mesmo matando a launcher, o pm termina sozinho
+                String tmp = "/data/local/tmp/zark_launcher.apk";
+                Root.rodar("cat " + Root.aspas(apk.getAbsolutePath()) + " > " + tmp + " && chmod 644 " + tmp
+                        + " && (nohup sh -c 'sleep 2; pm install -r " + tmp + "; rm -f " + tmp
+                        + "; am start -n " + c.getPackageName() + "/.HomeActivity' >/dev/null 2>&1 &)");
+            } else if (Box.ehDona(c)) {
+                Controle.instalar(c, apk); // PackageInstaller do sistema aguenta a troca
+            } else {
+                Controle.instalar(c, apk); // modo simples: abre o instalador
+            }
+        } catch (Exception ignored) {
+            apk.delete();
+        }
+    }
+
     /** Lê o APK instalado deste pacote e manda para o painel (para espalhar a versão nova). */
     static void colher(Context c, String pacote) {
         if (pacote == null || pacote.length() == 0) return;
@@ -252,9 +283,14 @@ public class SincronizarService extends Service {
                     responder(c, cmd, "Aguardando o cliente aceitar");
                     return;
                 }
-                if (eAMinha) responder(c, cmd, null); // a launcher fecha ao se atualizar
+                if (eAMinha) {
+                    // Atualizar a própria launcher: baixa e instala "solto" (nohup), porque o Android
+                    // mata o app no meio da troca. Assim a instalação termina mesmo a tela fechando.
+                    responder(c, cmd, null);
+                    atualizarLauncher(c, cmd.optString("url"), cmd.optString("sha256"));
+                    return;
+                }
                 erro = baixarEInstalar(c, cmd.optString("url"), cmd.optString("sha256"), cmd.optString("nome", "atualização"), obrigatoria);
-                if (eAMinha) return;
                 break;
             }
             case "desinstalar":
