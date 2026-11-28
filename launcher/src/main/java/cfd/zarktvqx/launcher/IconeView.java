@@ -45,6 +45,13 @@ public class IconeView extends View {
                 c.drawArc(r, 180, 180, false, p);
                 break;
             }
+            case "perfil": {
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx, cy - m * 0.16f, m * 0.17f, p); // cabeça
+                r.set(cx - m * 0.28f, cy + m * 0.05f, cx + m * 0.28f, cy + m * 0.5f); // ombros
+                c.drawArc(r, 180, 180, true, p);
+                break;
+            }
             case "config": {
                 p.setStyle(Paint.Style.STROKE);
                 c.drawCircle(cx, cy, m * 0.24f, p);

@@ -35,10 +35,15 @@ public class HomeActivity extends Activity {
             "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv", "com.teamsmart.videomanager.tv",
             "com.google.android.youtube"};
     static final String[] ZARKPLAY = {"cfd.zarktvqx.zarkplay", "cfd.zarktvqx.tv", "io.github.axon07.channelbox"};
+    static final String[] UNITV = {"com.unitv", "com.unitvapp", "br.com.unitv", "com.unitv.player",
+            "com.unitvtwo.app", "com.unitv.iptv", "uni.tv", "com.ottplay.unitv"};
 
     private final Handler relogio = new Handler();
     private FrameLayout raiz;
-    private TextView hora, data, rodape, chip;
+    private FrameLayout bannerBox;
+    private android.widget.HorizontalScrollView fileiraRolar;
+    private int idTopo = -1;
+    private TextView hora, data, rodape, chip, avisoNet;
     private SinalView sinal;
     private ImageView bannerImg;
     private TextView bannerSelo, bannerTitulo, bannerSub, bannerQrTexto;
@@ -123,8 +128,20 @@ public class HomeActivity extends Activity {
 
         LinearLayout direita = new LinearLayout(this);
         direita.setGravity(Gravity.CENTER_VERTICAL);
+        // Perfil e engrenagem perto do sinal (o cliente entra no nosso sistema ou abre as configurações)
+        View perfil = topoIcone("perfil", new Runnable() {
+            @Override public void run() { startActivity(new Intent(HomeActivity.this, EntrarActivity.class)); }
+        });
+        View engrenagem = topoIcone("config", new Runnable() {
+            @Override public void run() { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} }
+        });
+        idTopo = engrenagem.getId();
+        direita.addView(perfil, iconeTopo());
+        direita.addView(engrenagem, iconeTopo());
         sinal = new SinalView(this);
-        direita.addView(sinal, new LinearLayout.LayoutParams(Ui.px(44), Ui.px(34)));
+        LinearLayout.LayoutParams lsi = new LinearLayout.LayoutParams(Ui.px(44), Ui.px(34));
+        lsi.leftMargin = Ui.px(16);
+        direita.addView(sinal, lsi);
         LinearLayout hd = new LinearLayout(this);
         hd.setOrientation(LinearLayout.VERTICAL);
         hd.setGravity(Gravity.RIGHT);
@@ -140,8 +157,17 @@ public class HomeActivity extends Activity {
         ld.topMargin = Ui.px(26);
         raiz.addView(direita, ld);
 
+        // Aviso de internet no topo (aparece só quando a conexão cai ou está fraca)
+        avisoNet = Ui.texto(this, "", 22, Ui.BRANCO, true);
+        avisoNet.setPadding(Ui.px(24), Ui.px(10), Ui.px(24), Ui.px(10));
+        avisoNet.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 40));
+        avisoNet.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lan = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        lan.topMargin = Ui.px(34);
+        raiz.addView(avisoNet, lan);
+
         // Banner (anúncios do painel)
-        FrameLayout banner = new FrameLayout(this);
+        FrameLayout banner = bannerBox = new FrameLayout(this);
         banner.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 28));
         bannerImg = new ImageView(this);
         bannerImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -201,7 +227,8 @@ public class HomeActivity extends Activity {
         fileira.setPadding(Ui.px(20), Ui.px(16), Ui.px(20), Ui.px(8));
         raiz.setClipChildren(false);
         // rola para o lado quando tiver muitos apps fixados
-        android.widget.HorizontalScrollView rolar = new android.widget.HorizontalScrollView(this);
+        android.widget.HorizontalScrollView rolar = fileiraRolar = new android.widget.HorizontalScrollView(this);
+        rolar.setId(View.generateViewId());
         rolar.setHorizontalScrollBarEnabled(false);
         rolar.setClipChildren(false);
         rolar.setClipToPadding(false);
@@ -233,12 +260,40 @@ public class HomeActivity extends Activity {
         return l;
     }
 
+    private LinearLayout.LayoutParams iconeTopo() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.px(64), Ui.px(64));
+        l.leftMargin = Ui.px(14);
+        return l;
+    }
+
+    /** Botão redondo da barra de cima (engrenagem, perfil). */
+    private View topoIcone(String tipo, final Runnable acao) {
+        final FrameLayout q = new FrameLayout(this);
+        q.setId(View.generateViewId());
+        q.setFocusable(true);
+        q.setClickable(true);
+        q.setBackgroundDrawable(Ui.focavel(Ui.SUPERFICIE_2, 999));
+        IconeView ic = new IconeView(this, tipo);
+        int s = Ui.px(38);
+        q.addView(ic, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
+        q.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean tem) {
+                q.animate().scaleX(tem ? 1.12f : 1f).scaleY(tem ? 1.12f : 1f).setDuration(150).start();
+            }
+        });
+        q.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (!estado().optBoolean("bloqueada")) acao.run(); }
+        });
+        return q;
+    }
+
     private String assinaturaCartoes = "";
 
     private void montarCartoes() {
         StringBuilder sb = new StringBuilder();
         for (String p : YOUTUBE) if (Box.instalado(this, p)) sb.append(p).append(',');
         for (String p : ZARKPLAY) if (Box.instalado(this, p)) sb.append(p).append(',');
+        for (String p : UNITV) if (Box.instalado(this, p)) sb.append(p).append(',');
         java.util.List<String> fixados = fixados();
         sb.append('|');
         for (String p : fixados) sb.append(p).append(',');
@@ -253,13 +308,13 @@ public class HomeActivity extends Activity {
         int focado = -1;
         for (int i = 0; i < fileira.getChildCount(); i++) if (fileira.getChildAt(i).hasFocus()) focado = i;
         fileira.removeAllViews();
-        // YouTube: usa o que já vem na box (só aparece se estiver instalado)
+        // Ordem pedida: ZarkPlay, UniTV, YouTube, [outros do painel], [fixados], Lojinha, Adicionar, Todos os apps
+        cartao("ZarkPlay", "zarkplay", ZARKPLAY, Ui.VERMELHO);
+        cartao("UniTV", "unitv", UNITV, Ui.SUPERFICIE_3);
         boolean temYoutube = false;
         for (String p : YOUTUBE) if (Box.instalado(this, p)) { temYoutube = true; break; }
         if (temYoutube) cartao("YouTube", "youtube", YOUTUBE, 0xFFCC0000);
-        cartao("ZarkPlay", "zarkplay", ZARKPLAY, Ui.VERMELHO);
-        cartao("Lojinha ZarkTV", "lojinha", null, Ui.SUPERFICIE_3);
-        // Apps que toda box tem (do painel, ex.: UniTV) ganham ícone próprio
+        // Outros apps que toda box tem (do painel) com ícone próprio
         org.json.JSONArray ini = estado().optJSONArray("iniciais");
         java.util.Set<String> jaTem = new java.util.HashSet<>(fixados);
         if (ini != null) {
@@ -279,10 +334,10 @@ public class HomeActivity extends Activity {
             try { nome = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(p, 0))); } catch (Exception ignored) {}
             cartao(nome, "fixado:" + p, new String[]{p}, Ui.SUPERFICIE_2);
         }
-        cartao("Configurações", "config", null, Ui.SUPERFICIE_3);
-        cartao("Todos os apps", "todos", null, Ui.SUPERFICIE_2);
+        cartao("Lojinha ZarkTV", "lojinha", null, Ui.SUPERFICIE_3);
         cartao("Adicionar", "mais", null, Ui.SUPERFICIE_1);
-        int alvo = focado >= 0 ? Math.min(focado, fileira.getChildCount() - 1) : (temYoutube ? 1 : 0);
+        cartao("Todos os apps", "todos", null, Ui.SUPERFICIE_2);
+        int alvo = focado >= 0 ? Math.min(focado, fileira.getChildCount() - 1) : 0;
         fileira.getChildAt(alvo).requestFocus();
     }
 
@@ -328,6 +383,7 @@ public class HomeActivity extends Activity {
         final FrameLayout quadro = new FrameLayout(this);
         quadro.setFocusable(true);
         quadro.setClickable(true);
+        if (idTopo != -1) quadro.setNextFocusUpId(idTopo); // subir leva para a engrenagem/perfil
         quadro.setBackgroundDrawable(Ui.focavel(cor, 28));
         View icone = iconeDoCartao(chave, pacotes);
         int tam = Ui.px(96);
@@ -378,7 +434,7 @@ public class HomeActivity extends Activity {
         }
         String tipo;
         switch (chave) {
-            case "youtube": case "zarkplay": tipo = "play"; break;
+            case "youtube": case "zarkplay": case "unitv": tipo = "play"; break;
             case "lojinha": tipo = "loja"; break;
             case "config": tipo = "config"; break;
             case "mais": tipo = "mais"; break;
@@ -433,7 +489,9 @@ public class HomeActivity extends Activity {
         if (banners == null || banners.length() == 0) {
             banners = new JSONArray();
             try {
-                banners.put(new JSONObject().put("selo", "Bem-vindo").put("titulo", "ZarkTV").put("sub", "Seus canais, filmes e séries num só lugar."));
+                banners.put(new JSONObject().put("selo", "Bem-vindo").put("titulo", "Bem-vindo ao ZarkTV").put("sub", "Seus canais, filmes e séries num só lugar.").put("grad", 0));
+                banners.put(new JSONObject().put("selo", "Novidades").put("titulo", "Filmes e séries toda semana").put("sub", "Lançamentos chegando sempre para você.").put("grad", 1));
+                banners.put(new JSONObject().put("selo", "Hoje").put("titulo", "Bom jogo! ⚽").put("sub", "Futebol e esportes ao vivo no ZarkTV.").put("grad", 2));
             } catch (Exception ignored) {}
         }
         if (bannerAtual >= banners.length()) bannerAtual = 0;
@@ -480,6 +538,12 @@ public class HomeActivity extends Activity {
         }
         String img = b.optString("imagem");
         bannerImg.setImageBitmap(null);
+        // fundo bonito em degradê quando não tem imagem (boas-vindas)
+        if (img.length() == 0 && b.has("grad")) {
+            bannerBox.setBackgroundDrawable(gradBanner(b.optInt("grad")));
+        } else {
+            bannerBox.setBackgroundDrawable(Ui.caixa(Ui.SUPERFICIE_1, 28));
+        }
         if (img.length() > 0) Ui.imagem(this, img, bannerImg, Ui.px(1776));
         bolinhas.removeAllViews();
         if (banners.length() > 1) {
@@ -491,6 +555,19 @@ public class HomeActivity extends Activity {
                 bolinhas.addView(d, l);
             }
         }
+    }
+
+    /** Fundo em degradê para os banners de boas-vindas (leve, sem imagem). */
+    private GradientDrawable gradBanner(int i) {
+        int[][] cores = {
+                {0xFF2A0A0C, 0xFF7A1419}, // vermelho ZarkTV
+                {0xFF0A1430, 0xFF1C3A7A}, // azul
+                {0xFF0A2A14, 0xFF1C7A3A}, // verde (jogo)
+        };
+        int[] c = cores[((i % cores.length) + cores.length) % cores.length];
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, c);
+        g.setCornerRadius(Ui.px(28));
+        return g;
     }
 
     private int segundos = 0;
@@ -512,7 +589,18 @@ public class HomeActivity extends Activity {
 
     private void atualizarRede() {
         String t = Box.redeTipo(this);
-        sinal.mostrar(t, "wifi".equals(t) ? Math.max(1, Box.sinalWifi(this)) : 4);
+        int nivel = "wifi".equals(t) ? Box.sinalWifi(this) : 4;
+        sinal.mostrar(t, "wifi".equals(t) ? Math.max(1, nivel) : 4);
+        if (avisoNet == null) return;
+        if ("sem".equals(t)) {
+            avisoNet.setText("Sem internet · verifique sua conexão");
+            avisoNet.setVisibility(View.VISIBLE);
+        } else if ("wifi".equals(t) && nivel <= 1) {
+            avisoNet.setText("Internet fraca · o vídeo pode travar");
+            avisoNet.setVisibility(View.VISIBLE);
+        } else {
+            avisoNet.setVisibility(View.GONE);
+        }
     }
 
     private void piscarChip() {

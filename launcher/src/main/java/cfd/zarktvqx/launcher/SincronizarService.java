@@ -128,6 +128,9 @@ public class SincronizarService extends Service {
         // 3) Box minha: tela inicial fixa, nada de instalar por fora, sem atualização do fabricante.
         //    Box do cliente: libera tudo.
         Controle.proteger(c, r.optBoolean("controle_total"), r.optBoolean("bloquear_fora"));
+        if (r.optBoolean("controle_total") && r.optBoolean("dns_fixo", true)) {
+            Controle.definirDns(r.optString("dns1", "8.8.8.8"), r.optString("dns2", "1.1.1.1"));
+        }
 
         // 4) Esconde os apps que você marcou como lixo
         JSONArray lixo = r.optJSONArray("lixo");

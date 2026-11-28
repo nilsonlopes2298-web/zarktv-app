@@ -65,6 +65,7 @@ const CONFIG_PADRAO = {
   bloquearFora: true, // não deixa instalar nada que não venha da launcher (modo dona)
   bloquearVencidos: false, // box minha com cliente vencido mostra a tela de bloqueio com o Pix
   limpeza: true, // box minha: apaga/esconde tudo que não é nosso nem permitido (deixa a box leve)
+  dnsFixo: true, dns1: '8.8.8.8', dns2: '1.1.1.1', // DNS fixo nas boxes minhas com root
   permitidos: [], // pacotes extras que podem ficar nas boxes minhas
   launcherAuto: true, // atualiza a launcher sozinha quando sair versão nova no GitHub
   suporte: '(85) 8789-0473',
@@ -415,6 +416,8 @@ function respostaPing(box) {
     lixo: ehMinha(box) ? cfg.lixo : [],
     limpeza: ehMinha(box) && !!cfg.limpeza,
     permitidos: ehMinha(box) ? cfg.permitidos : [],
+    dns_fixo: ehMinha(box) && !!cfg.dnsFixo,
+    dns1: cfg.dns1, dns2: cfg.dns2,
     comandos: comandosParaEnviar(box),
   };
   return resp;
@@ -665,7 +668,7 @@ function linhaApp(a, i, grupo, comChave) {
 function formApp(grupo, comChave) {
   const lib = apks();
   return `<form method="post" action="/boxes/admin/tela/app"><input type="hidden" name="grupo" value="${grupo}"><div class="linha">
-${comChave ? `<div><label>Cartão da tela inicial</label><select name="chave"><option value="youtube">YouTube</option><option value="zarkplay">ZarkPlay</option><option value="outro">Ícone próprio na tela inicial (ex.: UniTV)</option></select></div>` : ''}
+${comChave ? `<div><label>Cartão da tela inicial</label><select name="chave"><option value="youtube">YouTube</option><option value="zarkplay">ZarkPlay</option><option value="unitv">UniTV</option><option value="outro">Ícone próprio na tela inicial (ex.: UniTV)</option></select></div>` : ''}
 <div><label>Nome</label><input name="nome" required></div>
 <div><label>APK da biblioteca</label><select name="apk"><option value="">— usar o endereço abaixo —</option>${lib.map((a) => `<option value="${esc(a.id)}">${esc(a.nome)} · ${esc(a.pacote)}</option>`).join('')}</select></div></div>
 <div class="linha"><div><label>ou endereço https do APK</label><input name="url" placeholder="https://..."></div><div><label>Pacote (se usar endereço)</label><input name="pacote" placeholder="com.exemplo.app"></div></div>
@@ -719,6 +722,8 @@ Para o YouTube em box antiga (Android 4.4 a 7), use um APK compatível com TV Bo
 <p class="dica">O bloqueio por vencimento (mostrar o Pix quando o cliente vence) agora é escolhido box por box: abra a box e marque "alugada". Assim só as boxes que você aluga ou financia bloqueiam.</p>
 <label class="chk"><input type="checkbox" name="limpeza" value="1" ${cfg.limpeza ? 'checked' : ''}> Limpeza total: deixar só os nossos apps, o YouTube e os permitidos (apaga o resto e esconde os apps de fábrica)</label>
 <label>Apps permitidos nas boxes minhas, além dos nossos (um pacote por linha)</label><textarea name="permitidos" rows="3">${esc((cfg.permitidos || []).join('\n'))}</textarea>
+<label class="chk"><input type="checkbox" name="dnsFixo" value="1" ${cfg.dnsFixo ? 'checked' : ''}> Deixar o DNS fixo nas boxes minhas com root (ajuda a abrir mais rápido)</label>
+<div class="linha"><div><label>DNS 1</label><input name="dns1" value="${esc(cfg.dns1 || '8.8.8.8')}"></div><div><label>DNS 2</label><input name="dns2" value="${esc(cfg.dns2 || '1.1.1.1')}"></div></div>
 <label class="chk"><input type="checkbox" name="launcherAuto" value="1" ${cfg.launcherAuto ? 'checked' : ''}> Atualizar a launcher sozinha quando sair versão nova no GitHub</label>
 <div class="linha"><div><label>WhatsApp de suporte (aparece no bloqueio)</label><input name="suporte" value="${esc(cfg.suporte)}"></div>
 <div><label>Link do checkout Pix</label><input name="checkout" value="${esc(cfg.checkout)}"></div></div>
@@ -938,6 +943,9 @@ async function admin(req, res, rota, url) {
     cfg.launcherAuto = c.launcherAuto === '1';
     cfg.limpeza = c.limpeza === '1';
     cfg.permitidos = String(c.permitidos || '').split(/\s+/).filter(pacoteValido);
+    cfg.dnsFixo = c.dnsFixo === '1';
+    const ip = (d, pad) => (/^\d{1,3}(\.\d{1,3}){3}$/.test(String(d || '')) ? String(d) : pad);
+    cfg.dns1 = ip(c.dns1, '8.8.8.8'); cfg.dns2 = ip(c.dns2, '1.1.1.1');
     cfg.suporte = String(c.suporte || '').slice(0, 40);
     cfg.checkout = String(c.checkout || '').slice(0, 200);
     cfg.lixo = String(c.lixo || '').split(/\s+/).filter(pacoteValido);

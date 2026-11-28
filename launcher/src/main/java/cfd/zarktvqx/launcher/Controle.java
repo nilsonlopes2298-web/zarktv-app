@@ -354,6 +354,19 @@ public final class Controle {
         } catch (Exception ignored) {}
     }
 
+    /** DNS fixo (ex.: 8.8.8.8 e 1.1.1.1) nas boxes com root. Reaplicado a cada conversa. */
+    public static void definirDns(String dns1, String dns2) {
+        if (!Root.tem() || !ehIp(dns1)) return;
+        StringBuilder sb = new StringBuilder("setprop net.dns1 ").append(dns1);
+        if (ehIp(dns2)) sb.append("; setprop net.dns2 ").append(dns2);
+        Root.rodar(sb.toString());
+    }
+
+    private static boolean ehIp(String s) {
+        if (s == null) return false;
+        return s.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
+    }
+
     public static boolean reiniciar(Context c) {
         if (Box.ehDona(c) && Build.VERSION.SDK_INT >= 24) {
             try {
