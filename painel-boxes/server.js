@@ -1148,6 +1148,28 @@ function servirArquivo(req, res, rota) {
   fs.createReadStream(arq).pipe(res);
 }
 
+// Link FIXO da versão mais nova de um app (para compartilhar): /boxes/app/<pacote>.apk
+// Sempre entrega a última versão colhida daquele pacote (ex.: UniTV atualizado).
+function servirAppMaisNovo(req, res, rota) {
+  const pacote = decodeURIComponent(rota.slice('/boxes/app/'.length)).replace(/\.apk$/i, '');
+  if (!pacoteValido(pacote)) return enviar(res, 404, 'não encontrado', 'text/plain');
+  const lista = apks().filter((a) => a.pacote === pacote && a.codigo).sort((a, b) => Number(b.codigo) - Number(a.codigo));
+  if (!lista.length) return enviar(res, 404, 'app não encontrado', 'text/plain');
+  const a = lista[0];
+  const arq = path.join(PASTA_APKS, a.id + '.apk');
+  if (!fs.existsSync(arq)) return enviar(res, 404, 'arquivo não encontrado', 'text/plain');
+  const st = fs.statSync(arq);
+  const nome = String(a.nome || pacote).replace(/[^a-zA-Z0-9._-]/g, '_') + '.apk';
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Length': st.size,
+    'Content-Disposition': `attachment; filename="${nome}"`,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  fs.createReadStream(arq).pipe(res);
+}
+
 // ---------- servidor ----------------------------------------------------------------------
 
 http.createServer(async (req, res) => {
@@ -1156,6 +1178,7 @@ http.createServer(async (req, res) => {
     const rota = url.pathname.replace(/\/+$/, '') || '/';
     if (rota.startsWith('/boxes/api/') && req.method === 'POST') return await apiBox(req, res, rota);
     if (rota.startsWith('/boxes/arquivos/') && req.method === 'GET') return servirArquivo(req, res, rota);
+    if (rota.startsWith('/boxes/app/') && req.method === 'GET') return servirAppMaisNovo(req, res, rota);
     if (rota === '/boxes' || rota.startsWith('/boxes/admin')) return await admin(req, res, rota === '/boxes' ? '/boxes/admin' : rota, url);
     enviar(res, 404, 'não encontrado', 'text/plain');
   } catch (e) {
