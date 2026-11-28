@@ -385,7 +385,9 @@ public class HomeActivity extends Activity {
         quadro.setFocusable(true);
         quadro.setClickable(true);
         if (idTopo != -1) quadro.setNextFocusUpId(idTopo); // subir leva para a engrenagem/perfil
-        quadro.setBackgroundDrawable(Ui.focavel(cor, 28));
+        // App com ícone próprio (YouTube, UniTV...) fica em fundo neutro, sem nada por cima
+        boolean iconeReal = temIconeReal(pacotes);
+        quadro.setBackgroundDrawable(Ui.focavel(iconeReal ? Ui.SUPERFICIE_2 : cor, 28));
         View icone = iconeDoCartao(chave, pacotes);
         int tam = Ui.px(96);
         quadro.addView(icone, new FrameLayout.LayoutParams(tam, tam, Gravity.CENTER));
@@ -442,6 +444,12 @@ public class HomeActivity extends Activity {
             } catch (Exception ignored) {}
         }
         return null;
+    }
+
+    private boolean temIconeReal(String[] pacotes) {
+        if (pacotes == null) return false;
+        for (String p : pacotes) if (Ui.iconeDe(this, p) != null) return true;
+        return false;
     }
 
     private View iconeDoCartao(String chave, String[] pacotes) {

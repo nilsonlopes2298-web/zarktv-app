@@ -38,11 +38,20 @@ public class IconeView extends View {
                 break;
             }
             case "loja": {
+                // sacola de loja de apps: corpo vermelho + alças brancas
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Ui.VERMELHO);
+                r.set(cx - m * 0.32f, cy - m * 0.1f, cx + m * 0.32f, cy + m * 0.42f);
+                c.drawRoundRect(r, m * 0.1f, m * 0.1f, p);
                 p.setStyle(Paint.Style.STROKE);
-                r.set(cx - m * 0.34f, cy - m * 0.12f, cx + m * 0.34f, cy + m * 0.38f);
-                c.drawRoundRect(r, m * 0.06f, m * 0.06f, p);
-                r.set(cx - m * 0.17f, cy - m * 0.4f, cx + m * 0.17f, cy + m * 0.06f);
-                c.drawArc(r, 180, 180, false, p);
+                p.setStrokeWidth(m * 0.08f);
+                p.setColor(Ui.BRANCO);
+                r.set(cx - m * 0.18f, cy - m * 0.34f, cx + m * 0.18f, cy + m * 0.1f);
+                c.drawArc(r, 180, 180, false, p); // alça
+                // "sorriso" branco da sacola
+                r.set(cx - m * 0.14f, cy - m * 0.02f, cx + m * 0.14f, cy + m * 0.22f);
+                c.drawArc(r, 20, 140, false, p);
+                p.setColor(Ui.BRANCO);
                 break;
             }
             case "perfil": {
