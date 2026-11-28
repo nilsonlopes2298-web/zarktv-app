@@ -279,6 +279,22 @@ public final class Controle {
                 "settings put global ntp_server pool.ntp.org");
     }
 
+    /** Concede o armazenamento sozinha na box root/dona (na simples, a tela inicial pede na 1ª vez). */
+    public static void concederArmazenamento(Context c) {
+        String[] perms = {"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"};
+        if (Root.tem()) {
+            for (String p : perms) Root.rodar("pm grant " + c.getPackageName() + " " + p + " 2>/dev/null");
+            return;
+        }
+        if (Box.ehDona(c) && Build.VERSION.SDK_INT >= 23) {
+            try {
+                DevicePolicyManager d = dpm(c);
+                ComponentName adm = Box.admin(c);
+                for (String p : perms) d.setPermissionGrantState(adm, c.getPackageName(), p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            } catch (Exception ignored) {}
+        }
+    }
+
     private static void protegerRoot(Context c) {
         // Animações mais curtas = box fraca mais rápida
         Root.rodar("settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; settings put global animator_duration_scale 0.5");

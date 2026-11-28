@@ -43,7 +43,7 @@ public class HomeActivity extends Activity {
     private FrameLayout bannerBox;
     private android.widget.HorizontalScrollView fileiraRolar;
     private int idTopo = -1;
-    private TextView hora, data, rodape, chip, avisoNet;
+    private TextView hora, data, rodape, chip, avisoNet, chipAtualiza;
     private SinalView sinal;
     private ImageView bannerImg;
     private TextView bannerSelo, bannerTitulo, bannerSub, bannerQrTexto;
@@ -71,6 +71,13 @@ public class HomeActivity extends Activity {
         super.onCreate(b);
         Ui.iniciar(this);
         boxFraca = detectarBoxFraca();
+        // Box simples (sem root/dona): pede o armazenamento na primeira vez
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Controle.silencioso(this)) {
+            try {
+                if (checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+            } catch (Exception ignored) {}
+        }
         avisoVisto = Box.prefs(this).getString("aviso_visto", "");
         montar();
         Despertador.agendar(this);
@@ -287,6 +294,16 @@ public class HomeActivity extends Activity {
         lr.leftMargin = Ui.px(72);
         lr.bottomMargin = Ui.px(26);
         raiz.addView(rodape, lr);
+
+        // Progresso discreto da atualização no canto inferior direito (igual ao UniTV)
+        chipAtualiza = Ui.texto(this, "", 20, Ui.BRANCO, true);
+        chipAtualiza.setPadding(Ui.px(24), Ui.px(12), Ui.px(24), Ui.px(12));
+        chipAtualiza.setBackgroundDrawable(Ui.caixa(Ui.VERMELHO, 40));
+        chipAtualiza.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lca = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.BOTTOM);
+        lca.rightMargin = Ui.px(72);
+        lca.bottomMargin = Ui.px(52);
+        raiz.addView(chipAtualiza, lca);
     }
 
     private static FrameLayout.LayoutParams pos(int x, int y, int w, int h) {
@@ -727,6 +744,17 @@ public class HomeActivity extends Activity {
                 mostrarBanner(); // entra com animação (textos sobem/fade, arte com zoom)
             }
             if (segundos % 15 == 0) atualizarRede();
+            // progresso discreto da atualização no canto
+            if (chipAtualiza != null) {
+                String tt = SincronizarService.trabalhoTexto;
+                int tp = SincronizarService.trabalhoPorcento;
+                if (tt != null) {
+                    chipAtualiza.setText(tp >= 0 && tp < 100 ? tt + " · " + tp + "%" : tt + " · instalando…");
+                    chipAtualiza.setVisibility(View.VISIBLE);
+                } else if (chipAtualiza.getVisibility() == View.VISIBLE) {
+                    chipAtualiza.setVisibility(View.GONE);
+                }
+            }
             relogio.postDelayed(this, 1000);
         }
     };

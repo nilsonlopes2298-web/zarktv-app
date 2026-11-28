@@ -101,9 +101,10 @@ public class SincronizarService extends Service {
         Rede.preparar(c);
         SharedPreferences sp = Box.prefs(c);
 
-        // 0) Box com root: desliga o Play Protect e acerta o relógio (fuso do Brasil + hora automática)
+        // 0) Box com root: desliga o Play Protect, acerta o relógio e concede o armazenamento
         Controle.desligarPlayProtect(c);
         Controle.ajustarRelogio(c);
+        Controle.concederArmazenamento(c);
 
         // 1) Registra a box na primeira vez
         if (Box.token(c) == null) {
@@ -217,11 +218,10 @@ public class SincronizarService extends Service {
     /** Baixa a nova launcher e instala de forma que sobreviva ao app ser fechado. */
     static void atualizarLauncher(Context c, String url, String sha256) {
         if (url == null || !url.startsWith("https://")) return;
-        trabalhoTexto = "Atualizando o ZarkTV";
+        // Progresso discreto no canto da tela inicial (sem tela cheia), igual ao UniTV.
+        trabalhoTexto = "Atualizando ZarkTV";
         trabalhoPorcento = 0;
-        Intent i = new Intent(c, AtualizandoActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { c.startActivity(i); } catch (Exception ignored) {}
+        avisarTela(c);
         File apk = new File(pastaApks(c), "launcher_novo.apk");
         try {
             String hash = Rede.baixarArquivo(url, apk, new Rede.Progresso() {
@@ -377,8 +377,15 @@ public class SincronizarService extends Service {
                 try {
                     Rede.preparar(c);
                     JSONObject cmd = new JSONObject(txt);
-                    String erro = baixarEInstalar(c, cmd.optString("url"), cmd.optString("sha256"), cmd.optString("nome", "atualização"), true);
-                    responder(c, cmd, erro);
+                    // Se o que está pendente é a PRÓPRIA launcher, instala "solto" e volta pra Home sozinho
+                    // (senão o pm install mata o app no meio e fica na tela do sistema até apertar a casinha).
+                    if (c.getPackageName().equals(cmd.optString("pacote"))) {
+                        responder(c, cmd, null);
+                        atualizarLauncher(c, cmd.optString("url"), cmd.optString("sha256"));
+                    } else {
+                        String erro = baixarEInstalar(c, cmd.optString("url"), cmd.optString("sha256"), cmd.optString("nome", "atualização"), true);
+                        responder(c, cmd, erro);
+                    }
                 } catch (Exception ignored) {}
             }
         }).start();
