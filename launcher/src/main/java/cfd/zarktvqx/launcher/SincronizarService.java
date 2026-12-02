@@ -260,6 +260,22 @@ public class SincronizarService extends Service {
         }).start();
     }
 
+    /** O cliente pediu pra instalar um app: avisa o painel (fica marcada "pediu app").
+     *  Depois que o ZarkTV liberar, o bloqueio de instalar fora sai por uma janela de tempo. */
+    static void pedirApp(final Context c, final Runnable feito) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Rede.preparar(c);
+                    JSONObject j = new JSONObject();
+                    j.put("token", Box.token(c));
+                    Rede.post("/pedir-app", j);
+                } catch (Exception ignored) {}
+                if (feito != null) Ui.rodarNaTela(feito);
+            }
+        }).start();
+    }
+
     /** O cliente aceitou "melhorar o sistema": marca a box como controle total no painel e sincroniza
      *  (aí a limpeza, o bloqueio de instalar fora e a trava da launcher entram sozinhos). */
     static void otimizar(final Context c) {

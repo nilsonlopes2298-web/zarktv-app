@@ -501,7 +501,7 @@ function respostaPing(box) {
     suporte: cfg.suporte,
     checkout_url: checkout,
     controle_total: ehMinha(box),
-    bloquear_fora: ehMinha(box) && !!cfg.bloquearFora,
+    bloquear_fora: ehMinha(box) && !!cfg.bloquearFora && !liberado(box),
     banners: bannersNoAr(cfg).map((b) => ({ selo: b.selo, titulo: b.titulo, sub: b.sub, imagem: b.imagem, link: b.link || '', link_texto: b.linkTexto || '' })),
     aviso: avisoNoAr(cfg) ? { id: cfg.aviso.id, titulo: cfg.aviso.titulo, texto: cfg.aviso.texto, imagem: cfg.aviso.imagem } : null,
     loja: cfg.loja,
@@ -596,6 +596,13 @@ async function apiBox(req, res, rota) {
     box.visto = agora();
     salvarBoxes();
     return json(res, 200, { ok: true, controle_total: true });
+  }
+
+  // O cliente pediu pra instalar um app: marca "pediu app" (você vê no painel e libera).
+  if (rota === '/boxes/api/pedir-app') {
+    box.pediuApp = { nome: String(corpo.nome || '').slice(0, 80), hora: agora() };
+    salvarBoxes();
+    return json(res, 200, { ok: true });
   }
 
   // O cliente pediu suporte na própria box: marca "pediu ajuda" (você vê no painel).
@@ -709,6 +716,9 @@ function paginaLogin(erro) {
 
 function online(box) { return box.visto && agora() - box.visto < ONLINE_MS; }
 const pediuAjuda = (b) => b.pediuSuporte && agora() - b.pediuSuporte < 2 * 3600 * 1000;
+const liberado = (b) => b.liberarAte && b.liberarAte > agora(); // janela em que o cliente pode instalar livre
+const pediuApp = (b) => b.pediuApp && agora() - b.pediuApp.hora < 24 * 3600 * 1000;
+const minutosLiberados = (b) => Math.max(0, Math.ceil((b.liberarAte - agora()) / 60000));
 
 function paginaBoxes(msg) {
   const cfg = config();
@@ -725,7 +735,7 @@ function paginaBoxes(msg) {
     return `<a class="box" href="/boxes/admin/box?t=${esc(b.token)}">
 <div class="cab"><span class="ponto ${online(b) ? 'on' : ''}"></span><b>${esc(b.codigo)}</b>
 ${ehMinha(b) ? '<span class="tag minha">minha</span>' : '<span class="tag">do cliente</span>'}${alugada(b) ? ' <span class="tag bloq">alugada</span>' : ''}${estaBloqueada(b) ? ' <span class="tag bloq">bloqueada</span>' : ''}
-${pediuAjuda(b) ? '<span class="tag bloq">pediu ajuda</span>' : ''}<span class="dica" style="margin-left:auto">${online(b) ? 'online' : quando(b.visto)}</span></div>
+${pediuAjuda(b) ? '<span class="tag bloq">pediu ajuda</span>' : ''}${pediuApp(b) ? ' <span class="tag bloq">pediu app</span>' : ''}${liberado(b) ? ' <span class="tag dona">liberada</span>' : ''}<span class="dica" style="margin-left:auto">${online(b) ? 'online' : quando(b.visto)}</span></div>
 <div>${cli.usuario ? `👤 ${esc(cli.usuario)} <span class="dica">· ${esc(cli.servidor || '')}${cli.vence ? ' · vence ' + new Date(cli.vence).toLocaleDateString('pt-BR') : ''}</span>${dias <= 5 ? ` <span class="ver">${dias < 0 ? 'vencido' : dias + ' dias'}</span>` : ''}` : '<span class="dica">sem cliente ainda</span>'}</div>
 <div class="lin">📺 ${esc(f.fabricante || '')} ${esc(f.modelo || '')} · ${f.memoria_mb ? Math.round(f.memoria_mb / 100) / 10 + ' GB' : ''}</div>
 <div class="chips"><span class="tag ${esc(f.modo || 'simples')}">${esc(f.modo || '?')}</span><span class="tag">Android ${esc(f.android || '?')}</span>
@@ -768,7 +778,7 @@ ${lixo.has(a.p) ? '' : `<button class="cinza pequeno" name="tipo" value="lixo" t
 <td class="${c.status === 'ok' ? 'on' : c.status === 'erro' ? 'ver' : 'off'}">${esc({ pendente: 'esperando a box', enviado: 'enviado', ok: 'feito', erro: 'erro' }[c.status] || c.status)}<div class="dica">${esc(c.resposta || '')}</div></td></tr>`).join('');
   const bloq = estaBloqueada(box);
   return pagina('Box ' + box.codigo, `${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
-<div class="card"><h1>Box ${esc(box.codigo)} ${bloq ? '<span class="tag bloq">bloqueada</span>' : ''} ${pediuAjuda(box) ? '<span class="tag bloq">pediu ajuda</span>' : ''} <span class="${online(box) ? 'on' : 'off'}" style="font-size:15px">${online(box) ? '● online' : '○ visto ' + quando(box.visto)}</span></h1>
+<div class="card"><h1>Box ${esc(box.codigo)} ${bloq ? '<span class="tag bloq">bloqueada</span>' : ''} ${pediuAjuda(box) ? '<span class="tag bloq">pediu ajuda</span>' : ''} ${pediuApp(box) ? '<span class="tag bloq">pediu app</span>' : ''} ${liberado(box) ? '<span class="tag dona">instalação liberada</span>' : ''} <span class="${online(box) ? 'on' : 'off'}" style="font-size:15px">${online(box) ? '● online' : '○ visto ' + quando(box.visto)}</span></h1>
 <div class="info"><div><label>Aparelho</label><div>${esc(f.fabricante || '')} ${esc(f.modelo || '')}<div class="dica">${esc(f.processador || '')}</div></div></div>
 <div><label>Sistema</label><div>Android ${esc(f.android || '?')} (API ${esc(f.sdk || '?')})<div class="dica">${f.memoria_mb ? Math.round(f.memoria_mb) + ' MB de memória' : ''}</div></div></div>
 <div><label>Modo</label><div><span class="tag ${esc(f.modo || 'simples')}">${esc(f.modo || '?')}</span><div class="dica">${f.tela_inicial ? 'é a tela inicial' : 'ainda não é a tela inicial'}</div></div></div>
@@ -794,6 +804,13 @@ ${cli.usuario ? '<button class="cinza" name="acao" value="conferir">Conferir ven
 ${lib.length ? `<form method="post" action="/boxes/admin/box/instalar"><input type="hidden" name="t" value="${esc(box.token)}"><div class="linha"><div><select name="apk">${opcoesApk}</select></div></div>
 <label class="chk"><input type="checkbox" name="obrigatoria" value="1" checked> Atualização obrigatória (instala na hora, mostra "Instalando atualização")</label><button>Mandar para esta box</button></form>`
     : '<p class="dica">Suba um APK na aba <a href="/boxes/admin/apks">APKs</a> primeiro.</p>'}</div>
+
+${ehMinha(box) ? `<form class="card" method="post" action="/boxes/admin/box/acao"><input type="hidden" name="t" value="${esc(box.token)}"><h2>📥 Liberar instalação pro cliente</h2>
+<p class="dica">Nesta box (controle total) nada instala de fora. Quando o cliente pedir um app, libere por um tempo: nesse período ele instala o que quiser (Downloader, loja etc.) e depois a box trava sozinha de novo.</p>
+${pediuApp(box) ? `<p><span class="tag bloq">🙋 cliente pediu um app</span> ${box.pediuApp.nome ? 'Pediu: <b>' + esc(box.pediuApp.nome) + '</b> · ' : ''}${quando(box.pediuApp.hora)}</p>` : ''}
+${liberado(box) ? `<p><span class="tag dona">🔓 liberado por mais ~${minutosLiberados(box)} min</span></p><div class="acoes"><button class="cinza" name="acao" value="travar">Travar instalação agora</button></div>`
+    : `<div class="acoes"><button name="acao" value="liberar15">Liberar por 15 min</button> <button class="cinza" name="acao" value="liberar60">Liberar por 60 min</button>${pediuApp(box) ? ' <button class="cinza" name="acao" value="ignorar_pedido">Arquivar pedido</button>' : ''}</div>`}
+<p class="dica" style="margin-top:8px">A liberação entra na próxima conversa da box com o painel (poucos minutos).</p></form>` : ''}
 
 <div class="card"><h2>🔐 Login remoto · ativar app a distância</h2>
 <p class="dica">A box abre o app sozinha e digita o usuário e a senha (precisa de root na box). Serve pra ativar o UniTV/app do cliente quando ele não consegue digitar. Peça ao cliente para fechar o app e deixar a box na tela inicial, depois envie aqui.</p>
@@ -1004,6 +1021,10 @@ async function admin(req, res, rota, url) {
     else if (c.acao === 'desbloquear') { box.bloqueadaManual = false; m = 'Box desbloqueada.'; }
     else if (c.acao === 'desvincular') { delete box.cliente; m = 'Cliente tirado da box.'; }
     else if (c.acao === 'conferir') { if (box.cliente) box.cliente.conferido = 0; await reconferirCliente(box); m = 'Vencimento conferido.'; }
+    else if (c.acao === 'liberar15') { box.liberarAte = agora() + 15 * 60000; delete box.pediuApp; m = 'Instalação liberada por 15 min (entra na próxima conversa da box).'; }
+    else if (c.acao === 'liberar60') { box.liberarAte = agora() + 60 * 60000; delete box.pediuApp; m = 'Instalação liberada por 60 min (entra na próxima conversa da box).'; }
+    else if (c.acao === 'travar') { box.liberarAte = 0; m = 'Instalação travada de novo na próxima conversa.'; }
+    else if (c.acao === 'ignorar_pedido') { delete box.pediuApp; m = 'Pedido do cliente arquivado.'; }
     else if (c.acao === 'limpar' || c.acao === 'reiniciar') { novoComando(box, { tipo: c.acao }); m = 'Comando enviado.'; }
     else if (c.acao === 'apagar') { delete BOXES[box.token]; salvarBoxes(); return voltar(res, '/boxes/admin?ok=Box+apagada.'); }
     salvarBoxes();

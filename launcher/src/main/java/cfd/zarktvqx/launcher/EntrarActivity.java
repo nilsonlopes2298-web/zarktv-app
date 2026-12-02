@@ -89,6 +89,24 @@ public class EntrarActivity extends Activity {
         ll2.topMargin = Ui.px(20);
         col.addView(l2, ll2);
 
+        LinearLayout l3 = new LinearLayout(this);
+        TextView pedir = botao("Pedir pra instalar um app", bw, false);
+        l3.addView(pedir);
+        LinearLayout.LayoutParams ll3 = new LinearLayout.LayoutParams(-2, -2);
+        ll3.topMargin = Ui.px(20);
+        col.addView(l3, ll3);
+
+        pedir.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Toast.makeText(EntrarActivity.this, "Enviando pedido…", Toast.LENGTH_SHORT).show();
+                SincronizarService.pedirApp(EntrarActivity.this, new Runnable() {
+                    @Override public void run() {
+                        Toast.makeText(EntrarActivity.this, "Pedido enviado! Assim que o ZarkTV liberar, você poderá instalar o app.", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+
         pagar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { mostrarPagar(); }
         });
