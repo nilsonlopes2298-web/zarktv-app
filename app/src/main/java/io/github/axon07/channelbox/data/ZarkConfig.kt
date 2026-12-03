@@ -277,6 +277,10 @@ object ZarkConfig {
             (servers.firstOrNull() ?: PADRAO.first()) to resposta
         }
 
+    /** Último servidor em que o cliente entrou (o login já abre com ele escolhido). */
+    fun servidorLembrado(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("ultimo_servidor", "").orEmpty()
+    fun lembrarServidor(context: Context, nome: String) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("ultimo_servidor", nome).apply()
+
     // "Lembrar de mim": guarda usuário e senha para preencher o login da próxima vez.
     /** Celular/tablet (não TV): a senha lembrada vai criptografada no cofre do Android. */
     private fun usaCofre(context: Context) = !io.github.axon07.channelbox.ui.ehTv(context)

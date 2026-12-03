@@ -110,8 +110,8 @@ fun ZarkLoginScreen(
     var pass by rememberSaveable { mutableStateOf(lembrado.third) }
     var lembrar by rememberSaveable { mutableStateOf(lembrado.first) }
     var verSenha by rememberSaveable { mutableStateOf(false) }
-    var manual by rememberSaveable { mutableStateOf(false) }
-    var selName by rememberSaveable { mutableStateOf("") }
+    // ZarkTV: o cliente sempre escolhe o servidor (a senha só vai para o servidor dele). Abre com o último usado.
+    var selName by rememberSaveable { mutableStateOf(ZarkConfig.servidorLembrado(context)) }
     var testing by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
@@ -132,15 +132,16 @@ fun ZarkLoginScreen(
         return
     }
 
-    val sel = servers.indexOfFirst { it.name == selName }.coerceAtLeast(0)
-    val canEnter = !testing && user.isNotBlank() && pass.isNotBlank() && servers.isNotEmpty()
+    // Só um servidor no painel: já fica escolhido.
+    val sel = servers.indexOfFirst { it.name == selName }.let { if (it < 0 && servers.size == 1) 0 else it }
+    val canEnter = !testing && user.isNotBlank() && pass.isNotBlank() && sel >= 0
     val entrar: () -> Unit = entrar@{
         if (!canEnter) return@entrar
         testing = true
         erro = null
         scope.launch {
-            val (server, r) = if (manual) servers[sel] to ZarkConfig.login(vm.zarkHttp, servers[sel], user.trim(), pass.trim())
-            else ZarkConfig.loginAuto(vm.zarkHttp, servers, user.trim(), pass.trim())
+            val server = servers[sel]
+            val r = ZarkConfig.login(vm.zarkHttp, server, user.trim(), pass.trim())
             testing = false
             // Conta vencida: não entra, avisa e mostra como renovar.
             val venc: Long? = when (r) {
@@ -157,6 +158,7 @@ fun ZarkLoginScreen(
                 is ZarkConfig.Login.Vencida -> Unit
                 is ZarkConfig.Login.Ok -> {
                     ZarkConfig.salvarVencimento(context, r.expira)
+                    ZarkConfig.lembrarServidor(context, server.name)
                     ZarkConfig.lembrar(context, if (lembrar) user.trim() else null, if (lembrar) pass.trim() else null)
                     vm.zarkConta.value = r
                     submitted = true
@@ -174,9 +176,9 @@ fun ZarkLoginScreen(
                     )
                 }
                 ZarkConfig.Login.SenhaErrada -> erro =
-                    if (manual) "Usuário ou senha incorretos no servidor ${server.name}." else "Usuário ou senha incorretos. Confira e tente de novo."
+                    "Usuário ou senha incorretos no servidor ${server.name}. Confira a senha e se escolheu o servidor certo (ele vem na mensagem do seu acesso)."
                 ZarkConfig.Login.SemResposta -> erro =
-                    if (manual) "O servidor ${server.name} não respondeu. Tente outro servidor." else "Nenhum servidor respondeu. Verifique sua internet."
+                    "O servidor ${server.name} não respondeu. Verifique sua internet ou fale com o suporte."
             }
         }
     }
@@ -283,13 +285,9 @@ fun ZarkLoginScreen(
                             Text("Lembrar de mim", color = t2, fontSize = 13.sp)
                         }
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            if (manual) "Servidor: ${servers.getOrNull(sel)?.name.orEmpty()}" else "Servidor: automático",
-                            color = t2, fontSize = 13.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { manual = !manual }.padding(vertical = 6.dp, horizontal = 4.dp),
-                        )
                     }
-                    if (manual) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (sel < 0) "Escolha o seu servidor:" else "Servidor:", color = t2, fontSize = 13.sp)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(servers.size) { i ->
                             val s = i == sel
                             Text(
@@ -333,10 +331,10 @@ fun ZarkLoginScreen(
     // Chegou usuário e senha do celular: entra com os valores novos (na próxima composição).
     var pedidoCelular by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(pedidoCelular) { if (pedidoCelular > 0) entrar() }
-    androidx.compose.runtime.DisposableEffect(celularToken) {
+    androidx.compose.runtime.DisposableEffect(celularToken, servers) {
         val P = io.github.axon07.channelbox.system.PhoneLink
         val link = io.github.axon07.channelbox.system.PhoneLink(
-            formulario = P.paginaZark("Entrar no ZarkTV", ZARK_FORM_CELULAR),
+            formulario = P.paginaZark("Entrar no ZarkTV", formCelular(servers.map { it.name }, servers.getOrNull(sel)?.name)),
             enviado = P.paginaZark("Enviado ✓", "<p>Olhe para a TV: o ZarkTV está entrando na sua conta.</p><p>Pode fechar esta página.</p>"),
             umaVez = true,
         ) { f ->
@@ -344,7 +342,7 @@ fun ZarkLoginScreen(
             val s = f["pass"]?.trim().orEmpty()
             if (u.isNotEmpty() && s.isNotEmpty()) {
                 user = u; pass = s; erro = null
-                manual = false
+                f["servidor"]?.trim()?.takeIf { n -> servers.any { it.name == n } }?.let { selName = it }
                 pedidoCelular++
             }
             // Gera um QR novo (o anterior já foi usado), caso precise tentar de novo.
@@ -388,10 +386,9 @@ fun ZarkLoginScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Caixinha("Lembrar de mim", lembrar) { lembrar = !lembrar }
                 Spacer(Modifier.weight(1f))
-                // Botão curto, numa linha só (antes quebrava em duas e ficava desproporcional).
-                BotaoIconeTexto(if (manual) "Automático" else "Servidor", AppIcons.Globe, Modifier.height(40.dp)) { manual = !manual }
             }
-            if (manual) {
+            Text(if (sel < 0) "Escolha o seu servidor:" else "Servidor:", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+            run {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(servers.size) { i ->
                         PillButton(servers[i].name, primary = i == sel) { selName = servers[i].name }
@@ -416,7 +413,7 @@ fun ZarkLoginScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(AppIcons.Refresh, tint = Color(0x99FFFFFF), size = 14.dp)
                 Text(
-                    if (manual) "  Escolha o servidor acima." else "  O servidor é escolhido automaticamente.",
+"  O servidor vem na mensagem do seu acesso.",
                     color = Color(0x99FFFFFF), fontSize = 12.sp,
                 )
             }
@@ -476,8 +473,16 @@ fun ZarkLoginScreen(
     }
 }
 
-/** Página que abre no celular ao ler o QR Code da TV (só usuário e senha; o servidor é escolhido sozinho). */
-private const val ZARK_FORM_CELULAR = """<p>Digite o usuário e a senha que você recebeu e toque em Entrar. Vai direto para a TV.</p>
+/** Página que abre no celular ao ler o QR Code da TV: servidor, usuário e senha. */
+private fun formCelular(servidores: List<String>, atual: String?): String {
+    fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    val opcoes = (if (atual == null) "<option value=\"\" selected disabled>Escolha</option>" else "") +
+        servidores.joinToString("") { n -> "<option value=\"${esc(n)}\"${if (n == atual) " selected" else ""}>${esc(n)}</option>" }
+    return ZARK_FORM_CELULAR.replace("<label>Usuário</label>",
+        "<label>Servidor</label><select name=\"servidor\" required style=\"width:100%;padding:12px;border-radius:10px;background:#18202a;color:#fff;border:1px solid #2e3946;font-size:16px\">$opcoes</select><label>Usuário</label>")
+}
+
+private const val ZARK_FORM_CELULAR = """<p>Escolha o servidor, digite o usuário e a senha que você recebeu e toque em Entrar. Vai direto para a TV.</p>
 <form method="post">
 <label>Usuário</label><input name="user" autocomplete="username" autocapitalize="off" autocorrect="off" required>
 <label>Senha</label><input name="pass" type="password" autocomplete="current-password" required>
