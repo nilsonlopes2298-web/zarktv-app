@@ -780,6 +780,17 @@ private fun AbaCatalogo(
             )
             if (topo.isNotEmpty()) HeroCatalogo(vm, topo, blocos, alturaHero, onOpen = onOpen)
         }
+        // ZarkTV: abaixo do destaque, "Top 10 de hoje" e "Porque você assistiu…" (ideias do IPVIO Stream).
+        if (kind != null && filtro == null) {
+            item(key = "top10") {
+                val top by remember(kind) { vm.vodTop10(kind) }.collectAsState(initial = null)
+                FileiraLista("Top 10 de hoje", top, compacto, numerada = true, onOpen = onOpen)
+            }
+            item(key = "porque") {
+                val pq by remember(kind) { vm.vodPorqueAssistiu(kind) }.collectAsState(initial = null)
+                pq?.let { (titulo, lista) -> FileiraLista("Porque você assistiu $titulo", lista, compacto, onOpen = onOpen) }
+            }
+        }
         if (filtro != null) item {
             // Kids / Anime: mosaico com as capas das categorias encontradas.
             val primeira = (catsFilmes.map { VodKind.MOVIE to it.name } + catsSeries.map { VodKind.SERIES to it.name })
@@ -827,6 +838,30 @@ private fun Atalho(label: String, cor: Color, modifier: Modifier, compacto: Bool
                 Spacer(Modifier.height(8.dp))
                 Text(label, color = texto, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             } else Text(label, color = texto, fontSize = if (compacto) 14.sp else 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** ZarkTV: fileira de capas com uma lista pronta (Top 10, Porque você assistiu). [numerada] = número grande ao lado. */
+@Composable
+private fun FileiraLista(titulo: String, lista: List<VodEntity>?, compacto: Boolean, numerada: Boolean = false, onOpen: (VodEntity) -> Unit) {
+    if (lista != null && lista.isEmpty()) return
+    Column {
+        Text(titulo, color = Color.White, fontSize = if (compacto) 15.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        val w = if (compacto) 104.dp else 140.dp
+        if (lista == null) Box(Modifier.height(w * 1.5f))
+        else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(lista.size, key = { lista[it].id }) { i ->
+                val item = lista[i]
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (numerada) Text(
+                        "${i + 1}", color = Color(0xFFE50914), fontSize = if (compacto) 44.sp else 64.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    PosterTile(item, w, w * 1.5f) { onOpen(item) }
+                }
+            }
         }
     }
 }
@@ -1831,6 +1866,27 @@ private fun RecomendacoesCel(
                 }
             }
         }
+        item {
+            val top by remember { vm.vodTop10(null) }.collectAsState(initial = null)
+            top?.takeIf { it.isNotEmpty() }?.let { lista ->
+                Column {
+                    TituloCel("Top 10 de hoje", onTodos = null)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(lista.size, key = { lista[it].id }) { i ->
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("${i + 1}", color = Color(0xFFE50914), fontSize = 48.sp, fontWeight = FontWeight.Black)
+                                CapaCel(vm, lista[i]) { onOpen(lista[i]) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            val pq by remember { vm.vodPorqueAssistiu(null) }.collectAsState(initial = null)
+            pq?.let { (titulo, lista) -> FileiraVodCel(vm, "Porque você assistiu $titulo", lista, onOpen, null) }
+        }
         item { FileiraVodCel(vm, "Filmes em Alta", filmes, onOpen) { onTab(Aba.FILMES) } }
         item { FileiraVodCel(vm, "Séries", series, onOpen) { onTab(Aba.SERIES) } }
         if (filmes?.isEmpty() == true && series?.isEmpty() == true) item {
@@ -1844,7 +1900,7 @@ private fun RecomendacoesCel(
 }
 
 @Composable
-private fun FileiraVodCel(vm: TvViewModel, titulo: String, lista: List<VodEntity>?, onOpen: (VodEntity) -> Unit, onTodos: () -> Unit) {
+private fun FileiraVodCel(vm: TvViewModel, titulo: String, lista: List<VodEntity>?, onOpen: (VodEntity) -> Unit, onTodos: (() -> Unit)?) {
     if (lista != null && lista.isEmpty()) return
     Column {
         TituloCel(titulo, onTodos = onTodos)
@@ -1961,7 +2017,7 @@ private fun JogosCel(vm: TvViewModel, onAbrir: (io.github.axon07.channelbox.data
 private fun GradeCel(vm: TvViewModel, kind: String, onOpen: (VodEntity) -> Unit) {
     val cats by remember(kind) { vm.vodCategories(kind) }.collectAsState(initial = emptyList())
     var cat by remember(kind) { mutableStateOf<String?>(null) }
-    val itens by remember(kind, cat) { vm.vodTop(kind, cat, 300) }.collectAsState(initial = null)
+    val itens by remember(kind, cat) { vm.vodCategoria(kind, cat, 300) }.collectAsState(initial = null)
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { ChipCel("Todos", cat == null) { cat = null } }

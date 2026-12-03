@@ -449,6 +449,10 @@ object ZarkPrefs {
         return on
     }
 
+    /** Áudio ("a") ou legenda ("t") escolhidos num filme/série: idioma da faixa, ou "off" (legenda desligada). */
+    fun faixa(c: Context, titulo: String, tipo: String): String? = p(c).getString("faixa_${tipo}_$titulo", null)
+    fun setFaixa(c: Context, titulo: String, tipo: String, valor: String) = p(c).edit().putString("faixa_${tipo}_$titulo", valor).apply()
+
     /** Ordem dos filmes e séries nas categorias: "novos" (padrão, como sempre foi), "nota" (melhor nota) ou "az". */
     fun ordemVod(c: Context) = p(c).getString("ordem_vod", "novos") ?: "novos"
     fun setOrdemVod(c: Context, v: String) = p(c).edit().putString("ordem_vod", v).apply()

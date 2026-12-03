@@ -1137,6 +1137,13 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { playbackToken++; return true }
             }
         }
+        // ZarkTV: Modo simples — no canal, ◀ ▶ trocam de canal (sem lista, sem menus).
+        if (mode == Mode.PLAYER && ModoSimples.ativo.value && !io.github.axon07.channelbox.system.Aparelho.soCelular) {
+            when (code) {
+                AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { vm.zap(-1); return true }
+                AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { vm.zap(1); return true }
+            }
+        }
         when (mode) {
             Mode.PLAYER -> when (code) {
                 AndroidKeyEvent.KEYCODE_DPAD_UP -> vm.zap(up)
@@ -1299,6 +1306,14 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_INFO -> playbackToken++
                 AndroidKeyEvent.KEYCODE_MENU -> openOptions()
                 AndroidKeyEvent.KEYCODE_CAPTIONS -> toggleCaptions()
+                // ZarkTV: números do controle pulam para 0 %…90 % do filme/episódio (5 = metade).
+                in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9 -> {
+                    val dur = vm.player.exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return false
+                    if (vm.player.exo.isCurrentMediaItemLive) return false
+                    val n = code - AndroidKeyEvent.KEYCODE_0
+                    seekTo(dur * n / 10)
+                    vm.showToast("Pulou para ${n * 10}%")
+                }
                 else -> return false
             }
             Mode.MULTIVIEW -> if (multiPicking) {
@@ -1561,7 +1576,8 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 digits.isNotEmpty() -> digits = ""
                 touchBar -> touchBar = false
                 bannerVisible -> bannerVisible = false
-                else -> if (ZarkLayout.leve.value) mode = Mode.LIVE else { if (jogoAberto == null) { homeTab = Aba.TV; voltouDoCanal.value = true }; mode = Mode.HOME } // ZarkTV: volta para a lista de canais (ou para o jogo)
+                else -> if (ModoSimples.ativo.value && !io.github.axon07.channelbox.system.Aparelho.soCelular) mode = Mode.HOME
+                else if (ZarkLayout.leve.value) mode = Mode.LIVE else { if (jogoAberto == null) { homeTab = Aba.TV; voltouDoCanal.value = true }; mode = Mode.HOME } // ZarkTV: volta para a lista de canais (ou para o jogo)
             }
             Mode.CHANNEL_LIST -> if (gruposAbertos) gruposAbertos = false else mode = Mode.PLAYER
             Mode.GUIDE -> if (ZarkPlay.ativo) mode = Mode.HOME else openGroups()
@@ -2165,9 +2181,17 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     setupPlaylistId = null
                     mode = Mode.SETUP
                 }
-                LaunchedEffect(Unit) { ZarkLayout.atualizar(zarkCtx); ZarkPlayTema.carregar(zarkCtx) }
+                LaunchedEffect(Unit) { ZarkLayout.atualizar(zarkCtx); ZarkPlayTema.carregar(zarkCtx); ModoSimples.carregar(zarkCtx) }
                 val extrasPainel = remember(conta) { io.github.axon07.channelbox.data.ZarkPainel.extras(zarkCtx) }
                 if (mode == Mode.HOME && allChannels.isEmpty() && refreshState is RefreshState.Running) ZarkCarregando(refreshState)
+                // ZarkTV: Modo simples (só TV): canais em blocos grandes, sem menu. Adulto nunca aparece aqui.
+                else if (mode == Mode.HOME && ModoSimples.ativo.value && !io.github.axon07.channelbox.system.Aparelho.soCelular) InicioSimples(
+                    canais = remember(allChannels) {
+                        allChannels.filter { !io.github.axon07.channelbox.data.ZarkPrefs.ADULTO.containsMatchIn(it.groupTitle) && !io.github.axon07.channelbox.data.ZarkPrefs.ADULTO.containsMatchIn(it.name) }
+                    },
+                    onCanal = { ch -> vm.withChannelAccess(ch) { vm.tune(ch); mode = Mode.PLAYER } },
+                    onSair = { ModoSimples.salvar(zarkCtx, false); vm.showToast("Modo simples desligado") },
+                )
                 else if (mode == Mode.HOME && ZarkPlay.ativo && !zpJogos && !ZarkPlayTema.escolhido.value && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }) EscolherTemaZp { ZarkPlayTema.salvar(zarkCtx, it) }
                 else if (mode == Mode.HOME && ZarkPlay.ativo && !zpJogos && ZarkPlayTema.atual.value == "cinema" && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }) InicioCinemaZp(
                     vm = vm,
@@ -2596,10 +2620,12 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     scale = settings.videoScale,
                     onAudio = {
                         vm.player.select(C.TRACK_TYPE_AUDIO, it)
+                        vm.zarkLembrarFaixa(C.TRACK_TYPE_AUDIO, it)
                         optionsToken++
                     },
                     onSubtitle = {
                         vm.player.select(C.TRACK_TYPE_TEXT, it)
+                        vm.zarkLembrarFaixa(C.TRACK_TYPE_TEXT, it)
                         optionsToken++
                     },
                     onScale = { vm.setVideoScale(it) },

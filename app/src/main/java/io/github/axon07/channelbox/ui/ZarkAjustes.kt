@@ -275,6 +275,14 @@ private fun ConteudoAjuste(secao: Secao, vm: TvViewModel, escala: Int, versao: S
             Opcoes(io.github.axon07.channelbox.TamanhoTela.opcoes, io.github.axon07.channelbox.TamanhoTela.escala.floatValue) {
                 io.github.axon07.channelbox.TamanhoTela.salvar(ctx, it)
             }
+            if (!io.github.axon07.channelbox.system.Aparelho.soCelular) {
+                Grupo("Modo simples (para quem só quer ver TV)")
+                Opcoes(listOf(false to "Desligado", true to "Ligado"), ModoSimples.ativo.value) { ModoSimples.salvar(ctx, it) }
+                Text(
+                    "A tela inicial vira só os canais em blocos grandes. No canal, ◀ ▶ trocam de canal e Voltar volta para os blocos. Bom para pais e avós.",
+                    color = Color(0x99FFFFFF), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             if (io.github.axon07.channelbox.player.TvPlayer.FIRE_MEDIATEK) {
                 // Teste do Fire Stick 4K: qual decodificador usar (feche e abra o app depois de trocar).
                 var modo by remember { mutableStateOf(io.github.axon07.channelbox.player.TvPlayer.modoFire(ctx)) }

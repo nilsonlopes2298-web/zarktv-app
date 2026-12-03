@@ -162,8 +162,12 @@ fun InicioCinemaZp(
     val filmes by remember { vm.vodTop(VodKind.MOVIE, null, 10) }.collectAsState(initial = emptyList())
     val series by remember { vm.vodTop(VodKind.SERIES, null, 10) }.collectAsState(initial = emptyList())
     // Intercala filmes e séries, só com capa. Conteúdo adulto NUNCA aparece aqui, nem liberado.
-    val capas = remember(filmes, series) {
+    // ZarkTV: "Top 10 de hoje" (mais assistidos + lançamentos com melhor nota); sem ele, as mais novas como antes.
+    val top10 by remember { vm.vodTop10(null) }.collectAsState(initial = emptyList())
+    val capas = remember(filmes, series, top10) {
         fun ok(v: VodEntity) = !v.poster.isNullOrBlank() && !ADULTO_CINEMA.containsMatchIn(v.category) && !ADULTO_CINEMA.containsMatchIn(v.title)
+        val t = top10.filter(::ok)
+        if (t.size >= 5) return@remember t
         val f = filmes.filter(::ok).take(10)
         val s = series.filter(::ok).take(10)
         buildList { for (i in 0 until maxOf(f.size, s.size)) { f.getOrNull(i)?.let(::add); s.getOrNull(i)?.let(::add) } }
@@ -238,7 +242,7 @@ fun InicioCinemaZp(
             Spacer(Modifier.weight(1f))
             // Capas em cartaz
             if (capas.isNotEmpty()) {
-                Text("Em cartaz", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                Text(if (top10.count { !it.poster.isNullOrBlank() } >= 5) "Top 10 de hoje" else "Em cartaz", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
                     items(capas.size) { i ->
                         CapaCinema(capas[i], onFoco = { f -> if (f) { destaque = i; focoNasCapas = true } else focoNasCapas = false }) { onAbrirItem(capas[i]) }

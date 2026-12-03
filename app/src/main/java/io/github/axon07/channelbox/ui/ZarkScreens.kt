@@ -1,5 +1,6 @@
 package io.github.axon07.channelbox.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -325,6 +326,34 @@ fun ZarkLoginScreen(
         return
     }
 
+    // Entrar pelo celular: QR Code na TV abre uma página no celular (mesmo Wi-Fi) para digitar usuário e senha.
+    // Só fica aberta enquanto esta tela aparece, aceita um envio só e fecha.
+    var celularUrl by remember { mutableStateOf<String?>(null) }
+    var celularToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Chegou usuário e senha do celular: entra com os valores novos (na próxima composição).
+    var pedidoCelular by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(pedidoCelular) { if (pedidoCelular > 0) entrar() }
+    androidx.compose.runtime.DisposableEffect(celularToken) {
+        val P = io.github.axon07.channelbox.system.PhoneLink
+        val link = io.github.axon07.channelbox.system.PhoneLink(
+            formulario = P.paginaZark("Entrar no ZarkTV", ZARK_FORM_CELULAR),
+            enviado = P.paginaZark("Enviado ✓", "<p>Olhe para a TV: o ZarkTV está entrando na sua conta.</p><p>Pode fechar esta página.</p>"),
+            umaVez = true,
+        ) { f ->
+            val u = f["user"]?.trim().orEmpty()
+            val s = f["pass"]?.trim().orEmpty()
+            if (u.isNotEmpty() && s.isNotEmpty()) {
+                user = u; pass = s; erro = null
+                manual = false
+                pedidoCelular++
+            }
+            // Gera um QR novo (o anterior já foi usado), caso precise tentar de novo.
+            celularToken++
+        }
+        celularUrl = runCatching { link.start() }.getOrNull()
+        onDispose { link.stop() }
+    }
+
     // Proporção por aparelho: TV/tablet deitado = marca à esquerda e cartão compacto à direita;
     // celular em pé = marca em cima e cartão na largura da tela.
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
@@ -419,7 +448,10 @@ fun ZarkLoginScreen(
                         Text("Zark", color = Color.White, fontSize = if (baixo) 30.sp else 38.sp, fontWeight = FontWeight.Bold)
                         Text("TV", color = Palette.Accent, fontSize = if (baixo) 30.sp else 38.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("Use as setas do controle e OK para confirmar · Versão $versao", color = Color(0x99FFFFFF), fontSize = 13.sp, modifier = Modifier.padding(bottom = 28.dp))
+                    Column {
+                        celularUrl?.let { url -> if (!baixo) QrEntrarCelular(url) }
+                        Text("Use as setas do controle e OK para confirmar · Versão $versao", color = Color(0x99FFFFFF), fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
+                    }
                 }
                 Box(Modifier.width(if (baixo) 360.dp else 420.dp).verticalScroll(rememberScrollState())) { formulario() }
             }
@@ -440,6 +472,34 @@ fun ZarkLoginScreen(
                 Spacer(Modifier.height(16.dp))
                 Text("Versão $versao", color = Color(0x66FFFFFF), fontSize = 11.sp)
             }
+        }
+    }
+}
+
+/** Página que abre no celular ao ler o QR Code da TV (só usuário e senha; o servidor é escolhido sozinho). */
+private const val ZARK_FORM_CELULAR = """<p>Digite o usuário e a senha que você recebeu e toque em Entrar. Vai direto para a TV.</p>
+<form method="post">
+<label>Usuário</label><input name="user" autocomplete="username" autocapitalize="off" autocorrect="off" required>
+<label>Senha</label><input name="pass" type="password" autocomplete="current-password" required>
+<button type="submit">Entrar na TV</button></form>
+<p style="margin-top:18px;font-size:12px">Esta página só funciona no mesmo Wi-Fi da TV e só uma vez.</p>"""
+
+/** Cartão "Entrar pelo celular" com o QR Code (TV). */
+@Composable
+private fun QrEntrarCelular(url: String) {
+    val qr = remember(url) { runCatching { io.github.axon07.channelbox.system.PhoneLink.qrCode(url, 300).asImageBitmap() }.getOrNull() } ?: return
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xCC0C0C0E))
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.Image(qr, "QR Code para entrar pelo celular", Modifier.size(118.dp).clip(RoundedCornerShape(8.dp)))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.widthIn(max = 260.dp)) {
+            Text("Entrar pelo celular", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text("Aponte a câmera do celular para o código e digite usuário e senha lá. O celular precisa estar no mesmo Wi-Fi da TV.",
+                color = Color(0xB3FFFFFF), fontSize = 13.sp)
         }
     }
 }

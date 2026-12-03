@@ -1030,6 +1030,55 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun vodContinueCount(kind: String): Flow<Int> = library { repo.vod.continueCount(kind) }
 
     /** ZarkTV: só os [n] primeiros títulos (fileiras da tela principal) – leve para TV box fraca. */
+    /**
+     * ZarkTV: "Top 10 de hoje". Primeiro o que os clientes do ZarkTV mais assistem (tv.zarktvqx.cfd/api/em-alta),
+     * depois os lançamentos (ano atual e anterior) com melhor nota. [kind] null = filmes e séries juntos.
+     * Muda conforme os clientes assistem e conforme entra coisa nova no servidor. Sem adulto.
+     */
+    fun vodTop10(kind: String?): Flow<List<VodEntity>> {
+        val fonte = if (kind != null) vodTop(kind, null, 200)
+        else combine(vodTop(VodKind.MOVIE, null, 150), vodTop(VodKind.SERIES, null, 150)) { f, s -> f + s }
+        return fonte.mapLatest { pool ->
+            val ok = pool.filter { !it.poster.isNullOrBlank() && !ZarkPrefs.ADULTO.containsMatchIn(it.category) && !ZarkPrefs.ADULTO.containsMatchIn(it.title) }
+            fun chave(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
+            val alta = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    c.http.newCall(okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
+                        if (!r.isSuccessful) emptyList() else (kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonArray)
+                            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+                    }
+                }
+            }.getOrDefault(emptyList())
+            val porTitulo = ok.associateBy { chave(it.title) }
+            val primeiro = alta.mapNotNull { porTitulo[chave(it)] }
+            val ano = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            fun nota(v: VodEntity) = v.rating?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 && it <= 10 } ?: 0.0
+            val recentes = ok.filter { (it.year?.toIntOrNull() ?: 0) >= ano - 1 }.sortedByDescending(::nota)
+            val resto = ok.sortedByDescending(::nota)
+            (primeiro + recentes + resto).distinctBy { chave(it.title).substringBefore(" (") }.take(10)
+        }
+    }
+
+    /**
+     * ZarkTV: "Porque você assistiu X": o último filme/série que o cliente viu e outros da mesma categoria
+     * que ele ainda não começou. Null se ainda não assistiu nada. [kind] null = filmes e séries.
+     */
+    fun vodPorqueAssistiu(kind: String?): Flow<Pair<String, List<VodEntity>>?> = vodContinuar().mapLatest { vistos ->
+        val base = vistos.firstOrNull { kind == null || it.kind == kind } ?: return@mapLatest null
+        val idsVistos = vistos.map { it.id }.toSet()
+        val lista = runCatching { repo.vod.categoryItems(base.kind, base.category, 60) }.getOrDefault(emptyList())
+            .filter { it.id != base.id && it.id !in idsVistos && !it.poster.isNullOrBlank() && !adultoBloq(it.category, it.title) }
+            .distinctBy { it.title.lowercase().substringBefore(" (") }
+            .shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay() + base.id.hashCode()))
+            .take(15)
+        if (lista.size < 3) null else base.title to lista
+    }
+
+    /** ZarkTV: grade de uma categoria (ou Todos) na ordem escolhida em Configurações. */
+    fun vodCategoria(kind: String, category: String?, n: Int): Flow<List<VodEntity>> = combine(vodTop(kind, category, n), vodOrdem) { l, o ->
+        if (category == VOD_CONTINUE) l else ordenarVod(l, o)
+    }
+
     fun vodTop(kind: String, category: String?, n: Int): Flow<List<VodEntity>> = library {
         when (category) {
             null -> repo.vod.allItems(kind, n * 3)
@@ -1315,7 +1364,35 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         val url = item.url ?: return
         if (playingVod != null && playingVod?.first?.id != item.id) saveVodProgress() // guarda o anterior antes de trocar
         playingVod = item to showId
+        zarkAplicarFaixasDoTitulo(showId ?: item.id)
         player.playOnDemand(StreamSpec(url, StreamSpecs.decodeHeaders(item.headers), null, null), startAt)
+    }
+
+    /** ZarkTV: volta o áudio e a legenda que o cliente escolheu da última vez neste filme/série. */
+    private fun zarkAplicarFaixasDoTitulo(titulo: String) {
+        val ctx = getApplication<Application>()
+        val a = ZarkPrefs.faixa(ctx, titulo, "a")
+        val t = ZarkPrefs.faixa(ctx, titulo, "t")
+        if (a == null && t == null) return
+        val TEXT = androidx.media3.common.C.TRACK_TYPE_TEXT
+        val b = player.exo.trackSelectionParameters.buildUpon()
+        a?.let { b.setPreferredAudioLanguages(it) }
+        when (t) {
+            null -> Unit
+            "off" -> b.setTrackTypeDisabled(TEXT, true)
+            else -> b.setTrackTypeDisabled(TEXT, false).setPreferredTextLanguages(t)
+        }
+        player.exo.trackSelectionParameters = b.build()
+    }
+
+    /** ZarkTV: guarda o áudio/legenda escolhido no menu para este filme/série (próximos episódios abrem igual). */
+    fun zarkLembrarFaixa(tipo: Int, op: io.github.axon07.channelbox.player.TrackOption) {
+        val (item, showId) = playingVod ?: return
+        val ctx = getApplication<Application>()
+        val g = op.group
+        val valor = if (g == null) (if (tipo == androidx.media3.common.C.TRACK_TYPE_TEXT) "off" else return)
+        else g.getTrackFormat(op.index).language?.takeIf { it.isNotBlank() && it != "und" } ?: return
+        ZarkPrefs.setFaixa(ctx, showId ?: item.id, if (tipo == androidx.media3.common.C.TRACK_TYPE_AUDIO) "a" else "t", valor)
     }
 
     /** Remembers how far into the current movie/episode you got (cleared once it's nearly finished). */

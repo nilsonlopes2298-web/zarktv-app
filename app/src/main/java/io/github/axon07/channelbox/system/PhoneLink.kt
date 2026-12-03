@@ -24,7 +24,19 @@ import kotlin.concurrent.thread
  * the address shown on the TV) can reach the form. Requests from outside the local network are
  * refused. What's sent is handed to [onReceived] on the main thread.
  */
-class PhoneLink(private val onReceived: (Map<String, String>) -> Unit) {
+class PhoneLink(
+    /** ZarkTV: página própria (null = a página padrão de lista). */
+    private val formulario: String? = null,
+    /** ZarkTV: página mostrada no celular depois de enviar (null = a padrão). */
+    private val enviado: String? = null,
+    /** ZarkTV: aceita um envio só e fecha a página logo depois. */
+    private val umaVez: Boolean = false,
+    private val onReceived: (Map<String, String>) -> Unit,
+) {
+    /** ZarkTV: endereços errados seguidos; passou do limite, a página fecha (ninguém fica tentando adivinhar). */
+    private val erros = java.util.concurrent.atomic.AtomicInteger(0)
+    /** ZarkTV: já recebeu o envio (modo [umaVez]). */
+    @Volatile private var usado = false
     private val token: String = buildString {
         val rnd = SecureRandom()
         val chars = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -83,10 +95,15 @@ class PhoneLink(private val onReceived: (Map<String, String>) -> Unit) {
         }
         if (path != "/$token") {
             respond("404 Not Found", page("Not found", "<p>Scan the QR code on the TV again.</p>"))
+            if (erros.incrementAndGet() >= 20) stop()
+            return
+        }
+        if (usado) {
+            respond("410 Gone", page("Já enviado", "<p>Este código já foi usado. Leia o QR Code da TV de novo.</p>"))
             return
         }
         when (method) {
-            "GET" -> respond("200 OK", FORM)
+            "GET" -> respond("200 OK", formulario ?: FORM)
             "POST" -> {
                 if (length !in 1..65_536) {
                     respond("400 Bad Request", page("Too big", "<p>That's more than a playlist link.</p>"))
@@ -104,8 +121,10 @@ class PhoneLink(private val onReceived: (Map<String, String>) -> Unit) {
                     if (k.isEmpty()) null
                     else URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
                 }.toMap()
+                if (umaVez) usado = true
                 main.post { onReceived(fields) }
-                respond("200 OK", page("Sent ✓", "<p>Look at your TV – Channelbox is loading the playlist.</p><p>You can close this page.</p>"))
+                respond("200 OK", enviado ?: page("Sent ✓", "<p>Look at your TV – Channelbox is loading the playlist.</p><p>You can close this page.</p>"))
+                if (umaVez) thread(isDaemon = true) { Thread.sleep(1_500); stop() }
             }
             else -> respond("405 Method Not Allowed", page("Not allowed", ""))
         }
@@ -140,6 +159,11 @@ class PhoneLink(private val onReceived: (Map<String, String>) -> Unit) {
             }
             return Bitmap.createBitmap(pixels, m.width, m.height, Bitmap.Config.ARGB_8888)
         }
+
+        /** ZarkTV: página no visual da marca (preto e vermelho). */
+        fun paginaZark(titulo: String, corpo: String) = page(titulo, corpo)
+            .replace("<title>Channelbox</title>", "<title>ZarkTV</title>")
+            .replace("#3d8bfd", "#e50914").replace("#0b0f14", "#0a0a0a")
 
         private fun page(title: String, body: String) = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Channelbox</title>$STYLE</head>

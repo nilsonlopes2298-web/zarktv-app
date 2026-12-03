@@ -222,7 +222,7 @@ private fun LibraryScreen(
         // Search needs 2+ letters; Room re-runs the query as new titles are saved during a reload.
         val q = b.query.trim().takeIf { it.length >= 2 }.orEmpty()
         // ZarkTV: sem busca, lê só os primeiros 400 títulos (rápido em TV box e tablet).
-        (if (q.isNotEmpty()) vm.vodItems(b.kind, b.category, q) else vm.vodTop(b.kind, b.category, 400))
+        (if (q.isNotEmpty()) vm.vodItems(b.kind, b.category, q) else vm.vodCategoria(b.kind, b.category, 400))
             .conflate()
             .collect { b.items = it }
     }
