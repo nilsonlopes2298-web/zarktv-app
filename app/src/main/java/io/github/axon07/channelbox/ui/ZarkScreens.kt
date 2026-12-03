@@ -449,7 +449,7 @@ fun ZarkLoginScreen(
                         Text("TV", color = Palette.Accent, fontSize = if (baixo) 30.sp else 38.sp, fontWeight = FontWeight.Bold)
                     }
                     Column {
-                        celularUrl?.let { url -> if (!baixo) QrEntrarCelular(url) }
+                        celularUrl?.let { url -> QrEntrarCelular(url, pequeno = baixo) }
                         Text("Use as setas do controle e OK para confirmar · Versão $versao", color = Color(0x99FFFFFF), fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
                     }
                 }
@@ -486,20 +486,20 @@ private const val ZARK_FORM_CELULAR = """<p>Digite o usuário e a senha que voc�
 
 /** Cartão "Entrar pelo celular" com o QR Code (TV). */
 @Composable
-private fun QrEntrarCelular(url: String) {
+private fun QrEntrarCelular(url: String, pequeno: Boolean = false) {
     val qr = remember(url) { runCatching { io.github.axon07.channelbox.system.PhoneLink.qrCode(url, 300).asImageBitmap() }.getOrNull() } ?: return
     Row(
         Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xCC0C0C0E))
             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.foundation.Image(qr, "QR Code para entrar pelo celular", Modifier.size(118.dp).clip(RoundedCornerShape(8.dp)))
+        androidx.compose.foundation.Image(qr, "QR Code para entrar pelo celular", Modifier.size(if (pequeno) 92.dp else 118.dp).clip(RoundedCornerShape(8.dp)))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.widthIn(max = 260.dp)) {
-            Text("Entrar pelo celular", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Entrar pelo celular", color = Color.White, fontSize = if (pequeno) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text("Aponte a câmera do celular para o código e digite usuário e senha lá. O celular precisa estar no mesmo Wi-Fi da TV.",
-                color = Color(0xB3FFFFFF), fontSize = 13.sp)
+                color = Color(0xB3FFFFFF), fontSize = if (pequeno) 11.sp else 13.sp)
         }
     }
 }
