@@ -3017,11 +3017,10 @@ private fun androidx.compose.foundation.layout.BoxScope.BotaoPularTrecho(
     temProximo: Boolean,
     onClick: () -> Unit,
 ) {
-    val Tipo = io.github.axon07.channelbox.data.ZarkPular.Tipo
     val texto = when (t.tipo) {
-        Tipo.ABERTURA -> "Pular abertura"
-        Tipo.RESUMO -> "Pular resumo"
-        Tipo.CREDITOS -> if (temProximo) "Próximo episódio" else "Pular créditos"
+        io.github.axon07.channelbox.data.ZarkPular.Tipo.ABERTURA -> "Pular abertura"
+        io.github.axon07.channelbox.data.ZarkPular.Tipo.RESUMO -> "Pular resumo"
+        io.github.axon07.channelbox.data.ZarkPular.Tipo.CREDITOS -> if (temProximo) "Próximo episódio" else "Pular créditos"
     }
     val celular = io.github.axon07.channelbox.system.Aparelho.soCelular
     Row(
