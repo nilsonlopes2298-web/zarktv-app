@@ -256,6 +256,16 @@ private fun ConteudoAjuste(secao: Secao, vm: TvViewModel, escala: Int, versao: S
             Opcoes(listOf(0 to "Branca", 1 to "Amarela", 2 to "Com fundo"), est, corTexto = { v -> if (v == 1) Color(0xFFFFD54F) else Color.White }) {
                 est = it; ZarkPrefs.setLegEstilo(ctx, it); AjustesEstado.legenda.intValue++
             }
+            var pular by remember { mutableStateOf(ZarkPrefs.pularAbertura(ctx)) }
+            Grupo("Pular abertura das séries")
+            Opcoes(listOf(true to "Ligado", false to "Desligado"), pular) { pular = it; ZarkPrefs.setPularAbertura(ctx, it) }
+            Text(
+                "Mostra o botão \"Pular abertura\" e \"Próximo episódio\" nos créditos, quando a série tem esses tempos cadastrados.",
+                color = Color(0x99FFFFFF), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
+            )
+            val ordem by vm.vodOrdem.collectAsStateWithLifecycle()
+            Grupo("Ordem dos filmes e séries")
+            Opcoes(listOf("novos" to "Mais novos", "nota" to "Melhor nota", "az" to "A a Z"), ordem) { vm.setVodOrdem(it) }
         }
         Secao.PROPORCAO -> {
             Grupo("Como a imagem ocupa a tela")

@@ -81,6 +81,30 @@ class MotorClassico(
                 override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { jaTocou = true; aoMudar(true) } }
 
                 override fun onPlayerError(error: ExoPlaybackException) = erro(error)
+
+                // ZarkTV: canal com áudio que este aparelho não decodifica (Dolby AC3/E-AC3, DTS…): o motor clássico
+                // não tem FFmpeg e o canal ficaria mudo. Manda este canal para o motor novo, que tem o FFmpeg.
+                override fun onTracksChanged(
+                    trackGroups: com.google.android.exoplayer2.source.TrackGroupArray,
+                    trackSelections: com.google.android.exoplayer2.trackselection.TrackSelectionArray,
+                ) {
+                    if (atual == null || trackGroups.length == 0) return
+                    fun audio(f: com.google.android.exoplayer2.Format?) =
+                        com.google.android.exoplayer2.util.MimeTypes.isAudio(f?.sampleMimeType)
+                    val temAudio = (0 until trackGroups.length).any { g ->
+                        val grupo = trackGroups.get(g)
+                        (0 until grupo.length).any { audio(grupo.getFormat(it)) }
+                    }
+                    if (!temAudio) return
+                    val audioEscolhido = (0 until trackSelections.length).any { i ->
+                        val s = trackSelections.get(i) ?: return@any false
+                        s.length() > 0 && audio(s.getFormat(0))
+                    }
+                    if (!audioEscolhido) {
+                        android.util.Log.w("ZarkClassico", "áudio sem decodificador neste aparelho – indo para o motor com FFmpeg")
+                        handler.post { aoFalhar("áudio sem suporte") }
+                    }
+                }
             })
             p.addVideoListener(object : VideoListener {
                 override fun onVideoSizeChanged(width: Int, height: Int, unappliedRotationDegrees: Int, pixelWidthHeightRatio: Float) {

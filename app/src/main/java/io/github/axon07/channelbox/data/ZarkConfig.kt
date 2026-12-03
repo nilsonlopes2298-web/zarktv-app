@@ -340,6 +340,8 @@ data class ZarkInfo(
     val duracao: String?,
     val fundo: String?,
     val capa: String?,
+    /** Código do filme/série no TMDB (o servidor Xtream manda em "tmdb"/"tmdb_id"); usado no "Pular abertura". */
+    val tmdb: Int? = null,
 )
 
 object ZarkFicha {
@@ -375,6 +377,7 @@ object ZarkFicha {
                 duracao = i.txt("duration"),
                 fundo = i.fundo(),
                 capa = i.txt("movie_image", "cover", "cover_big"),
+                tmdb = i.txt("tmdb", "tmdb_id")?.toIntOrNull()?.takeIf { it > 0 },
             ).also { cache[chave] = it }
         }
 }
@@ -445,6 +448,14 @@ object ZarkPrefs {
         p(c).edit().putStringSet("vod_fav", s).apply()
         return on
     }
+
+    /** Ordem dos filmes e séries nas categorias: "novos" (padrão, como sempre foi), "nota" (melhor nota) ou "az". */
+    fun ordemVod(c: Context) = p(c).getString("ordem_vod", "novos") ?: "novos"
+    fun setOrdemVod(c: Context, v: String) = p(c).edit().putString("ordem_vod", v).apply()
+
+    /** Botão "Pular abertura" / "Próximo episódio" nas séries (ligado por padrão). */
+    fun pularAbertura(c: Context) = p(c).getBoolean("pular_abertura", true)
+    fun setPularAbertura(c: Context, on: Boolean) = p(c).edit().putBoolean("pular_abertura", on).apply()
 
     /** "auto" (do arquivo), "pt" (dublado) ou "leg" (original legendado). */
     fun idioma(c: Context) = p(c).getString("idioma", "auto") ?: "auto"

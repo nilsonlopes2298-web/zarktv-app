@@ -1086,8 +1086,25 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 filmes.filter { !it.poster.isNullOrBlank() && it.id !in ids }.take(8 - achados.size).map { it to "NOVO NO CATÁLOGO" }
         }
 
+    /** ZarkTV: ordem dos filmes e séries ("novos", "nota" ou "az"), escolhida em Configurações. */
+    val vodOrdem = kotlinx.coroutines.flow.MutableStateFlow(io.github.axon07.channelbox.data.ZarkPrefs.ordemVod(getApplication()))
+    fun setVodOrdem(v: String) {
+        io.github.axon07.channelbox.data.ZarkPrefs.setOrdemVod(getApplication(), v)
+        vodOrdem.value = v
+    }
+
+    /** Aplica a ordem escolhida. "novos" deixa a lista exatamente como veio (o padrão de sempre). */
+    private fun ordenarVod(list: List<VodEntity>, ordem: String): List<VodEntity> = when (ordem) {
+        "nota" -> list.sortedByDescending { it.rating?.replace(',', '.')?.toDoubleOrNull()?.takeIf { n -> n > 0 && n <= 10 } ?: -1.0 }
+        "az" -> list.sortedBy { java.text.Normalizer.normalize(it.title, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim() }
+        else -> list
+    }
+
     /** [category]: null = all, [VOD_CONTINUE] = started but not finished. */
-    fun vodItems(kind: String, category: String?, query: String): Flow<List<VodEntity>> = libraryRaw(kind, category, query)
+    fun vodItems(kind: String, category: String?, query: String): Flow<List<VodEntity>> = combine(libraryRaw(kind, category, query), vodOrdem) { list, ordem ->
+            // "Continuar assistindo" e a busca ficam na ordem de sempre.
+            if (category == VOD_CONTINUE || query.isNotBlank()) list else ordenarVod(list, ordem)
+        }
         .map { list ->
             // Titles from locked categories stay out of "Todos" and search until the PIN is entered.
             val browsingOneCategory = query.isBlank() && category != null && category != VOD_CONTINUE
@@ -1272,6 +1289,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             Ficha.buscar(c.http, login, id, null)
         }
     }
+
+    /** ZarkTV: tempos de abertura/resumo/créditos do episódio (TheIntroDB). Vazio = sem botão "Pular". */
+    suspend fun zarkTrechos(episodio: VodEntity, serie: VodEntity, duracaoMs: Long): List<io.github.axon07.channelbox.data.ZarkPular.Trecho> =
+        runCatching {
+            if (!io.github.axon07.channelbox.data.ZarkPrefs.pularAbertura(getApplication())) return emptyList()
+            val tmdb = zarkFicha(serie)?.tmdb ?: return emptyList()
+            io.github.axon07.channelbox.data.ZarkPular.trechos(c.http, tmdb, episodio.season, episodio.episode, duracaoMs)
+        }.getOrDefault(emptyList())
 
     /** Where to resume [item], or null to start from the beginning. */
     suspend fun vodResumeAt(item: VodEntity): Long? {

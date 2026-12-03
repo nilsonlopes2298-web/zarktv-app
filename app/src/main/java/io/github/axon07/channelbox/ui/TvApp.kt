@@ -451,6 +451,8 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     /** Total of quick ◀ ▶ presses, shown as "−20 s" for a moment. */
     var pbSkipped by remember { mutableLongStateOf(0L) }
     var pbSkipToken by remember { mutableIntStateOf(0) }
+    /** ZarkTV: abertura / resumo / créditos do episódio que está tocando (botão "Pular"). */
+    var pbTrechos by remember { mutableStateOf<List<io.github.axon07.channelbox.data.ZarkPular.Trecho>>(emptyList()) }
     // ZarkTV: avanço com prévia (como na UniTV) – ◀ ▶ movem o ponto e mostram a cena; aplica ao parar de apertar.
     var pbAlvo by remember { mutableStateOf<Long?>(null) }
     var pbAlvoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -940,6 +942,27 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
         playbackToken++
     }
 
+    /** ZarkTV: o trecho (abertura, resumo ou créditos) em que o episódio está agora, ou null. */
+    fun trechoAgora(): io.github.axon07.channelbox.data.ZarkPular.Trecho? =
+        if (mode != Mode.PLAYBACK || playbackReturn != Mode.VOD || pbAlvo != null) null
+        else io.github.axon07.channelbox.data.ZarkPular.atual(pbTrechos, pbPosition)
+
+    /** Botão "Pular": pula a abertura/resumo; nos créditos vai para o próximo episódio (ou pula os créditos). */
+    fun pularTrecho(t: io.github.axon07.channelbox.data.ZarkPular.Trecho) {
+        if (t.tipo == io.github.axon07.channelbox.data.ZarkPular.Tipo.CREDITOS) {
+            val ep = vodPreviewItem
+            val sh = vodPreviewShow
+            val lista = vodBrowser.episodes.orEmpty()
+            val prox = ep?.let { e -> lista.getOrNull(lista.indexOfFirst { it.id == e.id }.takeIf { it >= 0 }?.plus(1) ?: -1) }
+            if (prox != null && sh != null) {
+                vm.showToast("Próximo episódio: T${prox.season} E${prox.episode}")
+                startVod(prox, sh, 0)
+                return
+            }
+        }
+        seekTo(t.fim)
+    }
+
     /**
      * Play / pause. Uses "wants to play" rather than "is playing", so it works while the video is
      * loading, and starts over when it has finished or retries after an error.
@@ -1043,7 +1066,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             }
             Mode.GROUPS -> selectGroupItem(groupsIndex)
             Mode.RECORDINGS -> recordings.getOrNull(recIndex)?.let { openRecording(it) }
-            Mode.PLAYBACK -> pbFocus?.let { pressPlaybackSlot(it) } ?: togglePause()
+            Mode.PLAYBACK -> pbFocus?.let { pressPlaybackSlot(it) } ?: trechoAgora()?.let { pularTrecho(it) } ?: togglePause()
             Mode.MULTIVIEW -> if (multiPicking) {
                 visible.getOrNull(multiPickIndex)?.let { ch -> vm.withChannelAccess(ch) { multi.assign(vm, multi.pickTarget, ch) } }
                 multiPicking = false
@@ -1449,6 +1472,15 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             pbBuffering = exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING
             delay(250)
         }
+    }
+    // ZarkTV: busca os tempos de abertura/créditos do episódio (TheIntroDB). Sem dados = sem botão.
+    val episodioTocando = if (mode == Mode.PLAYBACK && playbackReturn == Mode.VOD) vodPreviewItem?.takeIf { vodPreviewShow != null } else null
+    LaunchedEffect(episodioTocando?.id, pbDuration > 0) {
+        pbTrechos = emptyList()
+        val ep = episodioTocando ?: return@LaunchedEffect
+        val sh = vodPreviewShow ?: return@LaunchedEffect
+        if (pbDuration <= 0) return@LaunchedEffect
+        pbTrechos = vm.zarkTrechos(ep, sh, pbDuration)
     }
     // Séries: terminou o episódio, começa o próximo sozinho (sem perguntar).
     LaunchedEffect(pbEnded) {
@@ -1987,6 +2019,10 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                         focused = pbFocus,
                     )
                 }
+                // ZarkTV: botão "Pular abertura" / "Próximo episódio" (só aparece quando há tempos do episódio).
+                trechoAgora()?.let { t -> Box(Modifier.fillMaxSize()) { BotaoPularTrecho(t, temProximo = vodPreviewItem?.let { e ->
+                    val l = vodBrowser.episodes.orEmpty(); val i = l.indexOfFirst { it.id == e.id }; i >= 0 && i + 1 < l.size
+                } == true) { pularTrecho(t) } } }
             }
             Mode.SEARCH -> GuideSearchScreen(
                 state = guideSearch,
@@ -2972,3 +3008,41 @@ internal fun Bloco(conteudo: @Composable () -> Unit) = conteudo()
  * recriada, e no Fire Stick (e outras TVs) a imagem congelava, ficando só o som.
  */
 private val VideoEscondido = Modifier.offset((-64).dp, (-64).dp).size(16.dp)
+
+
+/** ZarkTV: botão no canto (como na Netflix). Na TV aperta OK; no celular toca nele. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.BotaoPularTrecho(
+    t: io.github.axon07.channelbox.data.ZarkPular.Trecho,
+    temProximo: Boolean,
+    onClick: () -> Unit,
+) {
+    val Tipo = io.github.axon07.channelbox.data.ZarkPular.Tipo
+    val texto = when (t.tipo) {
+        Tipo.ABERTURA -> "Pular abertura"
+        Tipo.RESUMO -> "Pular resumo"
+        Tipo.CREDITOS -> if (temProximo) "Próximo episódio" else "Pular créditos"
+    }
+    val celular = io.github.axon07.channelbox.system.Aparelho.soCelular
+    Row(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = if (celular) 20.dp else 56.dp, bottom = if (celular) 96.dp else 150.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .background(Color(0xEE111111))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!celular) {
+            androidx.tv.material3.Text(
+                "OK", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                    .background(Color.White).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        androidx.tv.material3.Text(texto, color = Color.White, fontSize = if (celular) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold)
+        androidx.tv.material3.Text("  ▶▶", color = Color(0xFFE50914), fontSize = 13.sp)
+    }
+}
