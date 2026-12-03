@@ -457,6 +457,27 @@ object ZarkPrefs {
     fun faixa(c: Context, titulo: String, tipo: String): String? = p(c).getString("faixa_${tipo}_$titulo", null)
     fun setFaixa(c: Context, titulo: String, tipo: String, valor: String) = p(c).edit().putString("faixa_${tipo}_$titulo", valor).apply()
 
+    /** Celular: economia de dados no 4G/5G (qualidade menor fora do Wi-Fi). Ligada por padrão. */
+    fun economiaDados(c: Context) = p(c).getBoolean("economia_dados", true)
+    fun setEconomiaDados(c: Context, on: Boolean) = p(c).edit().putBoolean("economia_dados", on).apply()
+
+    /** true = o aparelho está usando internet do chip (4G/5G), não Wi-Fi/cabo. */
+    fun dadosMoveis(c: Context): Boolean = runCatching {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        } else {
+            @Suppress("DEPRECATION")
+            cm.activeNetworkInfo?.type == android.net.ConnectivityManager.TYPE_MOBILE
+        }
+    }.getOrDefault(false)
+
+    /** Economia valendo agora: só no celular, com a opção ligada e fora do Wi-Fi. */
+    fun economizando(c: Context) = io.github.axon07.channelbox.system.Aparelho.soCelular && economiaDados(c) && dadosMoveis(c)
+
     /** Ordem dos filmes e séries nas categorias: "novos" (padrão, como sempre foi), "nota" (melhor nota) ou "az". */
     fun ordemVod(c: Context) = p(c).getString("ordem_vod", "novos") ?: "novos"
     fun setOrdemVod(c: Context, v: String) = p(c).edit().putString("ordem_vod", v).apply()

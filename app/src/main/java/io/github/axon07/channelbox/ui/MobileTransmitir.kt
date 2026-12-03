@@ -65,6 +65,9 @@ fun TransmitirDialog(vm: TvViewModel, url: String?, titulo: String, aoVivo: Bool
         atualizar()
         onDispose { router.removeCallback(cb) }
     }
+    // ZarkTV: aparelhos com o ZarkTV aberto na mesma rede (Fire Stick, TV Box, Android TV, PC).
+    var zarks by remember { mutableStateOf<List<io.github.axon07.channelbox.data.ZarkEnviar.Tv>?>(null) }
+    LaunchedEffect(busca) { zarks = null; zarks = io.github.axon07.channelbox.data.ZarkEnviar.procurar(ctx) }
     val t1 = Color(0xFFEDEDED); val t2 = Color(0xFFA1A1A6); val t3 = Color(0xFF85858B)
     Dialog(onDismissRequest = onFechar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().clickable(onClick = onFechar), contentAlignment = Alignment.BottomCenter) {
@@ -78,6 +81,37 @@ fun TransmitirDialog(vm: TvViewModel, url: String?, titulo: String, aoVivo: Bool
                     Text("✕", color = t2, fontSize = 18.sp, modifier = Modifier.clickable(onClick = onFechar).padding(4.dp))
                 }
                 Text("A TV e o celular precisam estar no mesmo Wi-Fi.", color = t3, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("ZarkTV na TV (Fire Stick, TV Box, Android TV)", color = t2, fontSize = 13.sp)
+                when {
+                    zarks == null -> Text("Procurando o ZarkTV aberto na rede…", color = t3, fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp))
+                    zarks!!.isEmpty() -> Text("Abra o ZarkTV na TV (mesmo Wi-Fi) e toque em Procurar de novo.", color = t3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
+                    else -> zarks!!.forEach { tv ->
+                        Row(
+                            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A1416))
+                                .clickable(enabled = enviando == null && url != null) {
+                                    enviando = tv.nome
+                                    scope.launch {
+                                        val pos = if (aoVivo) 0L else runCatching { vm.player.exo.currentPosition }.getOrDefault(0L)
+                                        val ok = io.github.axon07.channelbox.data.ZarkEnviar.enviar(vm.zarkHttp, tv, url!!, titulo, aoVivo, pos, capa)
+                                        enviando = null
+                                        if (ok) {
+                                            // A mesma conta não pode tocar em dois aparelhos (alguns servidores bloqueiam): o celular pausa.
+                                            runCatching { vm.player.pausar() }
+                                            vm.showToast("Tocando no ZarkTV da ${tv.nome}")
+                                            onFechar()
+                                        } else vm.showToast("Não consegui enviar para ${tv.nome}. O ZarkTV está aberto na TV?")
+                                    }
+                                }.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppIcon(AppIcons.Tv, tint = Color(0xFFE50914), size = 18.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(tv.nome, color = t1, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (enviando == tv.nome) Text("Enviando…", color = t3, fontSize = 12.sp)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 if (temCast) {
                     Text("Chromecast e Google TV", color = t2, fontSize = 13.sp)

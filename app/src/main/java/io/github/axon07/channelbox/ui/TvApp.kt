@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -303,8 +304,13 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
         val esporte = Regex("""premiere|espn|sportv|tnt ?sports|band ?sports|combate|caz[eé] ?tv|disney ?\+|goat|nosso futebol|onefootball|dazn|eleven|\bsports?\b|futebol|ppv|pay-per-view|jogos""", RegexOption.IGNORE_CASE)
         val esportes = allChannels.filter { !ehFilme(it) && (esporte.containsMatchIn(it.name) || esporte.containsMatchIn(it.groupTitle)) }
         val lista = (porTime + porTransmissao + esportes).distinctBy { it.id }.take(60)
+        // ZarkTV: canal escolhido no painel para este jogo vem sempre primeiro (vale para todos os clientes).
+        val doPainel = ZarkPainelExtras.canaisDoJogo(j.id).flatMap { nome ->
+            val n = nome.lowercase().trim()
+            allChannels.filter { ch -> ch.name.lowercase().trim() == n }.ifEmpty { allChannels.filter { ch -> !ehFilme(ch) && palavra(n).containsMatchIn(ch.name.lowercase()) } }
+        }.distinctBy { it.id }
         // Memória: o que já funcionou vem primeiro; o que deu erro há pouco vai para o fim.
-        return MemoriaCanais.ordenar(zarkCtxJogo, lista) { it.id }
+        return (doPainel + MemoriaCanais.ordenar(zarkCtxJogo, lista.filter { ch -> doPainel.none { it.id == ch.id } }) { it.id })
     }
     // Opções do jogo para os botões embaixo do vídeo (FHD, HD, SD, outros canais…).
     androidx.compose.runtime.SideEffect {
@@ -362,6 +368,22 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             else -> Unit
         }
     }
+    // ZarkTV Mobile: no 4G/5G com economia ligada, canal com versão SD abre nela (uma vez por canal; o cliente pode trocar).
+    val economiaFeita = remember { mutableSetOf<String>() }
+    var economiaAvisada by remember { mutableStateOf(false) }
+    LaunchedEffect(current?.id) {
+        val ch = current ?: return@LaunchedEffect
+        if (!io.github.axon07.channelbox.system.Aparelho.soCelular || jogoAberto != null || vm.tocandoFilme) return@LaunchedEffect
+        val base = Qualidades.base(ch.name)
+        if (base in economiaFeita) return@LaunchedEffect
+        economiaFeita += base
+        if (!io.github.axon07.channelbox.data.ZarkPrefs.economizando(zarkCtxJogo)) return@LaunchedEffect
+        if (Qualidades.rotulo(ch.name).contains("SD")) return@LaunchedEffect
+        val sd = Qualidades.variantes(ch, allChannels, { it.name }, { it.id })
+            .firstOrNull { it.id != ch.id && Qualidades.rotulo(it.name).split(" ").contains("SD") } ?: return@LaunchedEffect
+        if (!economiaAvisada) { economiaAvisada = true; vm.showToast("No 4G: abrindo em SD para economizar dados (mude em Configurações)") }
+        vm.withChannelAccess(sd) { vm.tune(sd) }
+    }
     var homePreview by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     /** Filme/série aberto direto da tela principal: Voltar retorna para ela. */
     var vodDeInicio by remember { mutableStateOf(false) }
@@ -404,12 +426,55 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     /** Movie/episode waiting for "Resume or start over?", with where you stopped. */
     var vodResume by remember { mutableStateOf<Triple<VodEntity, VodEntity?, Long>?>(null) }
     var pixAberto by remember { mutableStateOf(false) }
+    /** ZarkTV: janela "Indique e ganhe" (Perfil → Convidar amigos). */
+    var indiqueAberto by remember { mutableStateOf(false) }
     // Celular: Configurações avançadas/parental abertas a partir de Configurações voltam para lá.
     var settingsDeAjustes by remember { mutableStateOf(false) }
     // Celular: cartão "Verificando atualização…" aberto pelo Perfil.
     var verificandoCel by remember { mutableStateOf(false) }
     var previewPergunta by remember { mutableStateOf<Triple<VodEntity, VodEntity?, Long>?>(null) }
     val scope = rememberCoroutineScope()
+    // ZarkTV: correções de canal dos jogos feitas no painel (busca ao abrir o app e ao abrir um jogo).
+    LaunchedEffect(Unit) { runCatching { ZarkPainelExtras.atualizarCanais(vm.zarkHttp, zarkCtx) } }
+    LaunchedEffect(jogoAberto?.id) {
+        val j = jogoAberto ?: return@LaunchedEffect
+        if (runCatching { ZarkPainelExtras.atualizarCanais(vm.zarkHttp, zarkCtx) }.getOrDefault(false) && ZarkPainelExtras.canaisDoJogo(j.id).isNotEmpty()) {
+            val novos = canaisDoJogo(j)
+            if (novos.firstOrNull()?.id != candidatosJogo.firstOrNull()?.id) {
+                candidatosJogo = novos
+                jogoCanalIdx = 0
+                if (!jogoEsperando(j)) novos.firstOrNull()?.let { ch -> vm.withChannelAccess(ch) { vm.tune(ch) } }
+            }
+        }
+    }
+    /** ZarkTV: abre um jogo pelo id (alerta de gol, lembrete). */
+    fun abrirJogoPorId(id: String) {
+        scope.launch {
+            val j = runCatching { io.github.axon07.channelbox.data.ZarkJogos.hoje(vm.zarkHttp) }.getOrDefault(emptyList()).firstOrNull { it.id == id } ?: return@launch
+            homeTab = Aba.JOGOS
+            mode = Mode.HOME
+            jogoAberto = j
+            candidatosJogo = canaisDoJogo(j)
+            jogoCanalIdx = 0
+            if (!jogoEsperando(j)) candidatosJogo.firstOrNull()?.let { ch -> vm.withChannelAccess(ch) { vm.tune(ch) } }
+        }
+    }
+    // ZarkTV: alerta de gol do time do coração. Só consulta com time escolhido; mais vezes quando tem jogo perto.
+    var golAlerta by remember { mutableStateOf<io.github.axon07.channelbox.data.ZarkGols.Alerta?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val favs = io.github.axon07.channelbox.data.ZarkGols.times(zarkCtx)
+            if (favs.isEmpty()) { delay(60_000); continue }
+            val jogos = runCatching { io.github.axon07.channelbox.data.ZarkJogos.hoje(vm.zarkHttp) }.getOrDefault(emptyList())
+            val alertas = io.github.axon07.channelbox.data.ZarkGols.comparar(jogos, favs).filter { it.jogoId != jogoAberto?.id }
+            if (alertas.isNotEmpty()) {
+                delay(20_000) // o IPTV vem com uns segundos de atraso: não estraga o lance para quem está vendo
+                for (a in alertas) { golAlerta = a; delay(10_000) }
+                golAlerta = null
+            }
+            delay(if (io.github.axon07.channelbox.data.ZarkGols.temJogoPerto(jogos, favs)) 45_000 else 300_000)
+        }
+    }
     /** Last key press or touch, for closing the guide/menus when idle. */
     var lastInput by remember { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
     var digits by remember { mutableStateOf("") }
@@ -902,6 +967,31 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
         playbackReturn = Mode.VOD
         playbackToken++
         mode = Mode.PLAYBACK
+    }
+
+    // ZarkTV (TV): recebe do celular ("Enviar para o ZarkTV da TV") o canal ou o filme e começa a tocar aqui.
+    val canaisParaEnvio by rememberUpdatedState(allChannels)
+    if (!io.github.axon07.channelbox.system.Aparelho.soCelular) androidx.compose.runtime.DisposableEffect(Unit) {
+        io.github.axon07.channelbox.data.ZarkEnviar.ligarReceptor(zarkCtx) { p ->
+            fun idDe(u: String) = u.substringBefore('?').trimEnd('/').substringAfterLast('/').substringBeforeLast('.')
+            if (p.aoVivo) {
+                val id = idDe(p.url)
+                val ch = canaisParaEnvio.firstOrNull { idDe(it.streamUrl) == id }
+                    ?: canaisParaEnvio.firstOrNull { it.name.equals(p.titulo, ignoreCase = true) }
+                if (ch == null) { vm.showToast("Este canal não está na lista desta TV"); return@ligarReceptor }
+                vm.showToast("Recebido do ${p.de}: ${ch.name}")
+                vm.withChannelAccess(ch) { vm.tune(ch); mode = Mode.PLAYER }
+            } else {
+                val item = VodEntity(
+                    id = p.url, playlistId = "", kind = VodKind.MOVIE, title = p.titulo.ifBlank { "Vídeo do celular" }, category = "",
+                    poster = p.capa, url = p.url, headers = null, seriesKey = null, season = 0, episode = 0, added = 0, sortIndex = 0,
+                    plot = null, rating = null, year = null,
+                )
+                vm.showToast("Recebido do ${p.de}: ${item.title}")
+                startVod(item, null, p.posicao)
+            }
+        }
+        onDispose { io.github.axon07.channelbox.data.ZarkEnviar.desligarReceptor(zarkCtx) }
     }
 
     fun playVod(item: VodEntity, show: VodEntity?) {
@@ -1667,6 +1757,11 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                         return@onPreviewKeyEvent true
                     }
                 }
+                // Alerta de gol na tela (TV): OK leva direto para o jogo.
+                if (golAlerta != null && native.keyCode in OK_KEYS && !io.github.axon07.channelbox.system.Aparelho.soCelular) {
+                    if (native.action == AndroidKeyEvent.ACTION_UP) { val id = golAlerta!!.jogoId; golAlerta = null; abrirJogoPorId(id) }
+                    return@onPreviewKeyEvent true
+                }
                 if (ok.longFired && native.keyCode in OK_KEYS) {
                     if (native.action == AndroidKeyEvent.ACTION_UP) {
                         ok.armed = false
@@ -2406,6 +2501,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     onRenew = pagar,
                     versaoNova = (update as? TvViewModel.UpdateState.Available)?.release?.version,
                     novidades = vm.zarkNovidades.collectAsStateWithLifecycle().value,
+                    conteudoNovo = vm.zarkConteudoNovo.collectAsStateWithLifecycle().value,
                     onAtualizar = { vm.startUpdate() },
                 ) else PerfilUni(
                     vm = vm,
@@ -2417,7 +2513,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     temaNome = ZarkTema.atual.nome,
                     playerFilmes = if (playerExterno) "Externo" else "Interno",
                     onRenovar = pagar,
-                    onConvidar = { compartilhar("Assista TV, filmes e séries no ZarkTV! Baixe o app: https://zark.zarktvqx.cfd/celular  — Assine: https://wa.me/558587890473") },
+                    onConvidar = { indiqueAberto = true },
                     onSuporte = suporte,
                     onSair = sairDaConta,
                     onOutraConta = sairDaConta,
@@ -2463,6 +2559,10 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     Box(Modifier.align(Alignment.BottomCenter)) {
                         BarraCelular(2, onInicio = { homeTab = Aba.DESTAQUES; mode = Mode.HOME }, onTv = { homeTab = Aba.TV; mode = Mode.HOME }, onPerfil = {})
                     }
+                }
+                if (indiqueAberto) {
+                    androidx.activity.compose.BackHandler { indiqueAberto = false }
+                    IndiqueDialogo(vm.zarkHttp, pl?.xtUser.orEmpty(), onCompartilhar = { compartilhar(it) }, onFechar = { indiqueAberto = false })
                 }
                 if (pixAberto) {
                     androidx.activity.compose.BackHandler { pixAberto = false }
@@ -2842,6 +2942,29 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     Text("Assistir", color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                         .background(Color(0xFFE50914)).clickable { lembreteAntes = null; abrirJogoLembrado(l.id) }.padding(horizontal = 12.dp, vertical = 8.dp))
                     Text("✕", color = Color(0xFF85858B), fontSize = 14.sp, modifier = Modifier.clickable { lembreteAntes = null }.padding(8.dp))
+                }
+            }
+        }
+        // ZarkTV: alerta de gol / começo de jogo do time do coração, em cima de qualquer tela.
+        golAlerta?.let { a ->
+            Box(Modifier.fillMaxSize().padding(top = 24.dp), contentAlignment = Alignment.TopCenter) {
+                Row(
+                    Modifier.padding(horizontal = 24.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .background(Color(0xF0151517)).border(1.5.dp, Color(0xFFE50914), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .clickable { golAlerta = null; abrirJogoPorId(a.jogoId) }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(a.titulo, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(a.texto, color = Color(0xFFEDEDED), fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        if (io.github.axon07.channelbox.system.Aparelho.soCelular) "Assistir" else "OK  Assistir",
+                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(Color(0xFFE50914)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
             }
         }

@@ -159,6 +159,8 @@ fun UniShell(
     onRenew: () -> Unit,
     versaoNova: String? = null,
     novidades: List<String> = emptyList(),
+    /** ZarkTV: filmes/séries novos que o servidor colocou (sininho). */
+    conteudoNovo: List<String> = emptyList(),
     onAtualizar: () -> Unit = {},
 ) {
     // ZarkTV Mobile (só em pé): telas no jeito da UniTV Mobile, com Início · TV · Perfil embaixo.
@@ -211,7 +213,7 @@ fun UniShell(
                 Spacer(Modifier.width(10.dp))
                 Box {
                     IconeRedondo(AppIcons.Bell, "Avisos") { sinoAberto = !sinoAberto }
-                    val temAviso = versaoNova != null || (dias != null && dias <= 5) || extras.aviso != null || novidades.isNotEmpty() || extras.recados.containsKey(userName.trim().lowercase())
+                    val temAviso = versaoNova != null || (dias != null && dias <= 5) || extras.aviso != null || novidades.isNotEmpty() || conteudoNovo.isNotEmpty() || extras.recados.containsKey(userName.trim().lowercase())
                     if (temAviso) Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(Color(0xFFFF1744)))
                 }
                 if (!compacto) {
@@ -309,6 +311,7 @@ fun UniShell(
                 extras.aviso?.let { add(Triple("Aviso", it, null)) }
                 extras.recados[userName.trim().lowercase()]?.let { add(Triple("Recado para você", it, null)) }
                 novidades.forEach { add(Triple("Episódio novo", it, null)) }
+                conteudoNovo.forEach { add(Triple("Chegou conteúdo novo", it, "Ver" to { sinoAberto = false; onTab(if (it.startsWith("📺")) Aba.SERIES else Aba.FILMES) })) }
             }
             Box(Modifier.fillMaxSize().background(Color(0x66000000)).tap(onClick = { sinoAberto = false }))
             Column(

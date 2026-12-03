@@ -266,6 +266,16 @@ private fun ConteudoAjuste(secao: Secao, vm: TvViewModel, escala: Int, versao: S
             val ordem by vm.vodOrdem.collectAsStateWithLifecycle()
             Grupo("Ordem dos filmes e séries")
             Opcoes(listOf("novos" to "Mais novos", "nota" to "Melhor nota", "az" to "A a Z"), ordem) { vm.setVodOrdem(it) }
+            if (io.github.axon07.channelbox.system.Aparelho.soCelular) {
+                var economia by remember { mutableStateOf(ZarkPrefs.economiaDados(ctx)) }
+                Grupo("Economia de dados no 4G/5G")
+                Opcoes(listOf(true to "Ligada", false to "Desligada"), economia) { economia = it; ZarkPrefs.setEconomiaDados(ctx, it); vm.zarkAplicarPreferencias() }
+                Text(
+                    "Fora do Wi-Fi, filmes e séries tocam em até 480p e os canais abrem na versão SD quando existe. No Wi-Fi volta ao normal.",
+                    color = Color(0x99FFFFFF), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            AlertasDeGol(vm)
         }
         Secao.PROPORCAO -> {
             Grupo("Como a imagem ocupa a tela")
@@ -575,5 +585,39 @@ fun VerificandoAtualizacaoTv(vm: TvViewModel, versao: String, onFechar: () -> Un
         )
         // Achou versão nova: já começou a baixar sozinha (o progresso aparece no cantinho da tela).
         else -> LaunchedEffect(Unit) { onFechar() }
+    }
+}
+
+
+/** ZarkTV: escolha dos times do coração para o alerta de gol (times que jogam hoje + os já escolhidos). */
+@Composable
+private fun AlertasDeGol(vm: TvViewModel) {
+    val ctx = LocalContext.current
+    var escolhidos by remember { mutableStateOf(io.github.axon07.channelbox.data.ZarkGols.times(ctx)) }
+    var deHoje by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        deHoje = runCatching { io.github.axon07.channelbox.data.ZarkJogos.hoje(vm.zarkHttp) }.getOrDefault(emptyList())
+            .flatMap { listOf(it.casa.nome, it.fora.nome) }.filter { it != "?" }.distinct()
+    }
+    val times = (escolhidos.sorted() + deHoje.filter { it !in escolhidos }).take(60)
+    Grupo("Alertas de gol do seu time")
+    Text(
+        if (escolhidos.isEmpty()) "Escolha seus times: quando começar o jogo ou sair gol, aparece um aviso na tela, mesmo vendo outra coisa. OK leva para o jogo."
+        else "Avisando: " + escolhidos.sorted().joinToString(", ") + ". Toque de novo num time para tirar.",
+        color = Color(0x99FFFFFF), fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp),
+    )
+    if (times.isEmpty()) {
+        Text("Carregando os times que jogam hoje…", color = Color(0x66FFFFFF), fontSize = 13.sp)
+        return
+    }
+    val alternar = { t: String -> io.github.axon07.channelbox.data.ZarkGols.alternar(ctx, t); escolhidos = io.github.axon07.channelbox.data.ZarkGols.times(ctx) }
+    if (io.github.axon07.channelbox.system.Aparelho.soCelular) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            times.forEach { t -> BotaoAjuste(t, t in escolhidos) { alternar(t) } }
+        }
+    } else {
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(times.size, key = { times[it] }) { i -> BotaoAjuste(times[i], times[i] in escolhidos) { alternar(times[i]) } }
+        }
     }
 }

@@ -432,7 +432,7 @@ function paginaLogin(erro) {
 <label>Senha</label><input type="password" name="senha" required autofocus><button>Entrar</button></form>`);
 }
 
-function paginaAdmin(msg) {
+function paginaAdmin(msg, canaisJogoHtml = '') {
   const c = config();
   const lista = pedidos().slice(0, 100);
   const planos = c.planos.map((p, i) => `<div class="linha">
@@ -481,6 +481,8 @@ ${msg ? `<div class="card ok">${esc(msg)}</div>` : ''}
 ${painelMonitor()}
 ${painelTelas(c)}
 ${painelErros()}
+${canaisJogoHtml}
+${painelExtras()}
 <div class="card"><h1>Pedidos</h1><table><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Gateway</th><th>Status</th><th></th></tr>${linhas || '<tr><td colspan="6">Nenhum pedido ainda.</td></tr>'}</table></div>
 <form method="post" action="/checkout/admin/sair"><button class="btn cinza">Sair</button></form>`, true);
 }
@@ -592,6 +594,94 @@ ${nomes.map((n) => `<label>${esc(n)}</label><input name="a_${esc(n)}" maxlength=
 }
 
 // ---------- rotas -------------------------------------------------------------------
+
+// ---------- Extras do app: canal do jogo, teste grátis e Indique e ganhe ----------------
+// Tudo em ./data/extras.json. Nada aqui recebe senha de cliente.
+//   GET  /checkout/api/jogos-canais        -> { "<id do jogo ESPN>": ["SPORTV 2", "PREMIERE"] }  (corrigido no admin)
+//   GET  /checkout/teste?ind=CODIGO         -> página para pedir teste grátis (abre no celular pelo QR da TV ou direto)
+//   POST /checkout/teste                    -> registra o pedido e avisa você no WhatsApp
+//   GET  /checkout/api/indicacao?usuario=X  -> código do cliente, quantos indicou e quantos dias ganhou
+
+const ARQ_EXTRAS = path.join(DADOS, 'extras.json');
+const extrasPadrao = { canaisJogo: {}, testes: [], bonusDias: 7 };
+const extras = () => ({ ...extrasPadrao, ...ler(ARQ_EXTRAS, {}) });
+const salvarExtras = (e) => gravar(ARQ_EXTRAS, e);
+/** Código de indicação do cliente: o próprio usuário em maiúsculas (só letras e números). */
+const codigoIndicacao = (usuario) => String(usuario || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 30);
+
+const LIGAS_JOGOS = ['bra.1', 'bra.2', 'conmebol.libertadores', 'conmebol.sudamericana', 'bra.copa_do_brazil',
+  'uefa.champions', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'por.1', 'arg.1', 'uefa.europa', 'fifa.world'];
+let cacheJogos = { quando: 0, lista: [] };
+/** Jogos de hoje (mesma fonte e ligas do app), guardados por 5 minutos. */
+async function jogosHoje() {
+  if (Date.now() - cacheJogos.quando < 300_000) return cacheJogos.lista;
+  const listas = await Promise.all(LIGAS_JOGOS.map(async (lg) => {
+    try {
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?lang=pt&region=br`, { signal: AbortSignal.timeout(10_000) });
+      const j = await r.json();
+      const liga = j.leagues?.[0]?.name || lg;
+      return (j.events || []).map((e) => {
+        const c = e.competitions?.[0]?.competitors || [];
+        const nome = (lado) => c.find((x) => x.homeAway === lado)?.team?.shortDisplayName || '?';
+        return { id: String(e.id), liga, data: e.date, estado: e.status?.type?.state || 'pre', titulo: `${nome('home')} × ${nome('away')}`,
+          transmissao: (e.competitions?.[0]?.broadcasts || []).flatMap((b) => b.names || []) };
+      });
+    } catch { return []; }
+  }));
+  cacheJogos = { quando: Date.now(), lista: listas.flat().sort((a, b) => String(a.data).localeCompare(String(b.data))) };
+  return cacheJogos.lista;
+}
+
+function paginaTeste(q, enviado) {
+  const cfg = config();
+  if (enviado) return pagina('Pedido enviado', `<div class="card"><h1>Pedido enviado ✓</h1>
+<p>Recebemos seu pedido de teste. Em instantes você recebe o acesso no WhatsApp.</p></div>
+<a class="btn cinza" href="${esc(cfg.suporte)}">Falar com o suporte agora</a>`);
+  const servidores = cfg.servidores.map((s) => `<option>${esc(s)}</option>`).join('');
+  return pagina('Teste grátis ZarkTV', `
+<form class="card" method="post" action="/checkout/teste">
+  <h1>Teste grátis</h1><p>Preencha e enviaremos seu acesso de teste no WhatsApp.</p>
+  <label>Seu nome</label><input name="nome" required maxlength="60" autocomplete="name">
+  <label>Seu WhatsApp</label><input name="whatsapp" required inputmode="tel" maxlength="20" placeholder="(85) 9 9999-9999">
+  <label>Onde vai assistir</label><select name="aparelho"><option>TV / TV Box / Fire Stick</option><option>Celular</option><option>Computador</option></select>
+  ${servidores ? `<label>Servidor de preferência (opcional)</label><select name="servidor"><option value="">Tanto faz</option>${servidores}</select>` : ''}
+  <label>Código de quem te indicou (opcional)</label><input name="indicacao" maxlength="30" value="${esc(codigoIndicacao(q.ind))}" autocapitalize="characters">
+  <button type="submit">Quero testar</button>
+</form>
+<a class="btn cinza" href="${esc(cfg.suporte)}">Falar com o suporte</a>`);
+}
+
+function painelExtras() {
+  const e = extras();
+  const testes = e.testes.slice(0, 100).map((t) => `<tr><td>${esc(new Date(t.criadoEm).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }))}</td>
+<td><b>${esc(t.nome)}</b><br><a href="https://wa.me/${esc(t.whatsapp)}">${esc(t.whatsapp)}</a><br><span class="dica">${esc(t.aparelho)}${t.servidor ? ' · ' + esc(t.servidor) : ''}</span></td>
+<td>${t.indicacao ? `<b>${esc(t.indicacao)}</b>` : '—'}</td>
+<td class="${t.status === 'cliente' ? 'ok' : 'pend'}">${esc(t.status)}${t.bonusDado ? '<br><span class="dica">bônus dado ✓</span>' : ''}</td>
+<td><form method="post" action="/checkout/admin/teste"><input type="hidden" name="id" value="${esc(t.id)}">
+${t.status === 'pedido' ? '<button class="pequeno" name="acao" value="liberado">Teste liberado</button>' : ''}
+${t.status !== 'cliente' ? '<button class="pequeno" name="acao" value="cliente">Virou cliente</button>' : ''}
+${t.status === 'cliente' && t.indicacao && !t.bonusDado ? `<button class="pequeno" name="acao" value="bonus">Dei ${e.bonusDias} dias a ${esc(t.indicacao)}</button>` : ''}
+</form></td></tr>`).join('');
+  const pendentes = e.testes.filter((t) => t.status === 'cliente' && t.indicacao && !t.bonusDado);
+  return `<div class="card"><h1>Teste grátis e Indique e ganhe</h1>
+<p>Página para os clientes pedirem teste: <b>${esc(config().urlPublica)}/checkout/teste</b> (o app mostra o QR Code e o link).
+O código de indicação de cada cliente é o próprio usuário em maiúsculas.</p>
+${pendentes.length ? `<p class="erro">🎁 ${pendentes.length} indicação(ões) viraram cliente: dê os ${e.bonusDias} dias a quem indicou e marque "Dei … dias".</p>` : ''}
+<form method="post" action="/checkout/admin/bonus" class="linha"><div><label>Dias de bônus por indicação</label><input name="bonusDias" type="number" min="1" value="${e.bonusDias}"></div><div><button class="pequeno">Salvar</button></div></form>
+<table><tr><th>Data</th><th>Quem pediu</th><th>Indicado por</th><th>Situação</th><th></th></tr>${testes || '<tr><td colspan="5">Nenhum pedido de teste ainda.</td></tr>'}</table></div>`;
+}
+
+async function painelCanaisJogo() {
+  const e = extras();
+  const lista = (await jogosHoje().catch(() => [])).filter((j) => j.estado !== 'post');
+  const linhas = lista.map((j) => `<div class="linha"><div><b>${esc(j.titulo)}</b><br><span class="dica">${esc(j.liga)} · ${esc(new Date(j.data).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' }))}${j.transmissao.length ? ' · ESPN diz: ' + esc(j.transmissao.join(', ')) : ''}</span></div>
+<div><input name="c_${esc(j.id)}" value="${esc((e.canaisJogo[j.id]?.canais || []).join(', '))}" placeholder="Ex.: SPORTV 2, PREMIERE 1"><input type="hidden" name="t_${esc(j.id)}" value="${esc(j.titulo)}"></div></div>`).join('');
+  return `<form class="card" method="post" action="/checkout/admin/canais-jogo"><h1>Canal de cada jogo</h1>
+<p>Escreva o nome do canal (como aparece na lista) que passa o jogo. Vale para todos os clientes: o app abre esse canal primeiro.
+Separe vários com vírgula. Deixe vazio para o app escolher sozinho.</p>
+${linhas || '<p>Nenhum jogo hoje (ou a ESPN não respondeu).</p>'}
+${linhas ? '<button>Salvar canais dos jogos</button>' : ''}</form>`;
+}
 
 async function rotas(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -718,6 +808,50 @@ async function rotas(req, res) {
     return json(res, 200, { ok: true });
   }
 
+  // ---- Extras do app ----
+  if (req.method === 'GET' && rota === '/checkout/api/jogos-canais') {
+    const e = extras();
+    return json(res, 200, Object.fromEntries(Object.entries(e.canaisJogo).map(([id, v]) => [id, v.canais || []])));
+  }
+  if (req.method === 'GET' && rota === '/checkout/api/indicacao') {
+    const codigo = codigoIndicacao(url.searchParams.get('usuario'));
+    if (!codigo) return json(res, 400, { erro: 'usuario' });
+    const e = extras();
+    const meus = e.testes.filter((t) => t.indicacao === codigo);
+    return json(res, 200, {
+      codigo, bonusDias: e.bonusDias,
+      link: `${config().urlPublica}/checkout/teste?ind=${encodeURIComponent(codigo)}`,
+      indicados: meus.length, viraramClientes: meus.filter((t) => t.status === 'cliente').length,
+      diasGanhos: meus.filter((t) => t.bonusDado).length * e.bonusDias,
+    });
+  }
+  if (req.method === 'GET' && rota === '/checkout/teste') {
+    return enviar(res, 200, paginaTeste({ ind: url.searchParams.get('ind') || '' }));
+  }
+  if (req.method === 'POST' && rota === '/checkout/teste') {
+    if (limitar('teste:' + ipDe(req))) return enviar(res, 429, pagina('Aguarde', '<div class="card"><p class="erro">Muitas tentativas. Aguarde alguns minutos.</p></div>'));
+    const b = await lerCorpo(req, 5_000);
+    const nome = String(b.nome || '').trim().slice(0, 60);
+    const zap = soDigitos(b.whatsapp).slice(0, 13);
+    if (!nome || zap.length < 10) return enviar(res, 400, pagina('Erro', '<div class="card"><p class="erro">Informe seu nome e um WhatsApp com DDD.</p><a class="btn cinza" href="/checkout/teste">Voltar</a></div>'));
+    const numero = zap.length <= 11 ? '55' + zap : zap;
+    const e = extras();
+    // Mesmo WhatsApp pedindo de novo em 24 h: não duplica.
+    if (!e.testes.some((t) => t.whatsapp === numero && Date.now() - Date.parse(t.criadoEm) < 86_400_000)) {
+      const t = {
+        id: 'T' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString('hex').toUpperCase(),
+        criadoEm: agora(), nome, whatsapp: numero,
+        aparelho: String(b.aparelho || '').slice(0, 40), servidor: config().servidores.includes(b.servidor) ? b.servidor : '',
+        indicacao: codigoIndicacao(b.indicacao), status: 'pedido', bonusDado: false,
+      };
+      e.testes.unshift(t);
+      e.testes = e.testes.slice(0, 3000);
+      salvarExtras(e);
+      whats(config().whats.numeroAdmin, `🆕 *Pedido de teste* — ZarkTV\n👤 ${t.nome}\n📱 https://wa.me/${t.whatsapp}\n📺 ${t.aparelho}${t.servidor ? ' · ' + t.servidor : ''}${t.indicacao ? `\n🎁 Indicado por: ${t.indicacao}` : ''}`);
+    }
+    return enviar(res, 200, paginaTeste({}, true));
+  }
+
   // ----- admin -----
   if (rota === '/checkout/admin/login' && req.method === 'POST') {
     const b = await lerCorpo(req);
@@ -729,7 +863,7 @@ async function rotas(req, res) {
   }
   if (rota.startsWith('/checkout/admin')) {
     if (!sessaoValida(req)) return enviar(res, 200, paginaLogin());
-    if (req.method === 'GET' && rota === '/checkout/admin') return enviar(res, 200, paginaAdmin(url.searchParams.get('ok') ? 'Configuração salva.' : ''));
+    if (req.method === 'GET' && rota === '/checkout/admin') return enviar(res, 200, paginaAdmin(url.searchParams.get('ok') ? 'Configuração salva.' : '', await painelCanaisJogo().catch(() => '')));
     if (req.method === 'POST' && rota === '/checkout/admin/sair') {
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin', 'Set-Cookie': 'zk_adm=; Path=/checkout; Max-Age=0' });
     }
@@ -778,6 +912,36 @@ async function rotas(req, res) {
       const p = acharPedido(String(b.id || ''));
       if (p) await marcarPago(p, 'manual');
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/canais-jogo') {
+      const b = await lerCorpo(req, 200_000);
+      const e = extras();
+      const canaisJogo = {};
+      // Mantém as correções de jogos dos últimos 2 dias que não estão na tela; troca as que estão.
+      for (const [id, v] of Object.entries(e.canaisJogo)) if (Date.now() - Date.parse(v.em || 0) < 2 * 86_400_000 && !(('c_' + id) in b)) canaisJogo[id] = v;
+      for (const k of Object.keys(b)) {
+        if (!k.startsWith('c_')) continue;
+        const canais = String(b[k] || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6);
+        if (canais.length) canaisJogo[k.slice(2)] = { canais, titulo: String(b['t_' + k.slice(2)] || '').slice(0, 80), em: agora() };
+      }
+      salvarExtras({ ...e, canaisJogo });
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/teste') {
+      const b = await lerCorpo(req);
+      const e = extras();
+      const t = e.testes.find((x) => x.id === String(b.id || ''));
+      if (t) {
+        if (b.acao === 'liberado' || b.acao === 'cliente') t.status = b.acao;
+        if (b.acao === 'bonus') t.bonusDado = true;
+        salvarExtras(e);
+      }
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/bonus') {
+      const b = await lerCorpo(req);
+      salvarExtras({ ...extras(), bonusDias: Math.max(1, Math.min(90, Number(b.bonusDias) || 7)) });
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/config') {
       const b = await lerCorpo(req);

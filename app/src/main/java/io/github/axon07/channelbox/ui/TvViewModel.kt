@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -2102,7 +2103,54 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
         player.exo.trackSelectionParameters = b.build()
         val r = ZarkPrefs.resolucao(ctx)
-        if (r != 0) player.setMaxQuality(if (r < 0) 0 else r)
+        // Celular no 4G/5G com economia ligada: no máximo 480p (filmes, séries e canais em várias qualidades).
+        if (ZarkPrefs.economizando(ctx) && (r == 0 || r < 0 || r > 480)) player.setMaxQuality(480)
+        else if (r != 0) player.setMaxQuality(if (r < 0) 0 else r)
+    }
+
+    /**
+     * ZarkTV: o que o servidor colocou de novo (filmes e séries) desde a atualização anterior, para o sininho.
+     * Compara o mais novo da lista ("adicionado em" do servidor) com o da última vez. Na primeira vez só guarda.
+     * O aviso fica no sininho por 2 dias. Conteúdo adulto nunca aparece aqui.
+     */
+    val zarkConteudoNovo = MutableStateFlow<List<String>>(emptyList())
+
+    private suspend fun zarkCalcularConteudoNovo() {
+        val ctx = getApplication<Application>()
+        val p = ctx.getSharedPreferences("zarktv", android.content.Context.MODE_PRIVATE)
+        val msgs = ArrayList<String>()
+        for ((kind, nome) in listOf(VodKind.MOVIE to "filme", VodKind.SERIES to "série")) {
+            val lista = runCatching { repo.vod.allItems(kind, 60) }.getOrDefault(emptyList())
+                .filter { it.added > 0 && !ZarkPrefs.ADULTO.containsMatchIn(it.category) && !ZarkPrefs.ADULTO.containsMatchIn(it.title) }
+            val maior = lista.maxOfOrNull { it.added } ?: continue
+            val base = p.getLong("novos_base_$kind", 0L)
+            if (base == 0L) { p.edit().putLong("novos_base_$kind", maior).apply(); continue }
+            if (maior > base) {
+                val novos = lista.filter { it.added > base }.distinctBy { it.title.lowercase().substringBefore(" (") }
+                if (novos.isNotEmpty()) {
+                    val n = novos.size
+                    val plural = if (n == 1) "1 $nome novo" else "$n ${nome}s novos"
+                    val txt = (if (kind == VodKind.SERIES) "📺 " else "🎬 ") + "Chegou $plural: " +
+                        novos.take(5).joinToString(", ") { it.title.substringBefore(" (").trim() } + (if (n > 5) " e mais…" else "")
+                    p.edit().putString("novos_txt_$kind", txt.replace("1 série novo", "1 série nova").replace("séries novos", "séries novas"))
+                        .putLong("novos_em_$kind", System.currentTimeMillis()).apply()
+                }
+                p.edit().putLong("novos_base_$kind", maior).apply()
+            }
+            val em = p.getLong("novos_em_$kind", 0L)
+            if (System.currentTimeMillis() - em < 2 * 86_400_000L) p.getString("novos_txt_$kind", null)?.let { msgs += it }
+        }
+        zarkConteudoNovo.value = msgs
+    }
+
+    init {
+        // Recalcula quando a atualização do conteúdo termina (no meio dela a lista ainda está pela metade).
+        viewModelScope.launch {
+            repo.state.collectLatest { st ->
+                val pronto = st is RefreshState.Done || st is RefreshState.Idle || (st as? RefreshState.Running)?.background == true
+                if (pronto) { kotlinx.coroutines.delay(3_000); runCatching { zarkCalcularConteudoNovo() } }
+            }
+        }
     }
 
     /** Séries seguidas com episódio novo desde a última vez (para o sininho). */

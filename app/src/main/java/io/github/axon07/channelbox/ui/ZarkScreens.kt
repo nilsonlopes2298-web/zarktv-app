@@ -310,6 +310,10 @@ fun ZarkLoginScreen(
                             runCatching { uri.openUri(ZarkConfig.checkoutUrl(context, user.trim(), servers.getOrNull(sel)?.name.orEmpty())) }
                         }.padding(horizontal = 12.dp, vertical = 16.dp))
                         Text("·", color = t3, fontSize = 14.sp)
+                        Text("Teste grátis", color = Palette.Accent, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                            runCatching { uri.openUri(ZarkPainelExtras.linkTeste(context)) }
+                        }.padding(horizontal = 12.dp, vertical = 16.dp))
+                        Text("·", color = t3, fontSize = 14.sp)
                         Text("Preciso de ajuda", color = t1, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
                             runCatching { uri.openUri(ZarkConfig.WHATSAPP) }
                         }.padding(horizontal = 12.dp, vertical = 16.dp))
@@ -324,6 +328,8 @@ fun ZarkLoginScreen(
         return
     }
 
+    // Teste grátis (TV): QR Code que abre o pedido de teste no celular.
+    var testeAberto by remember { mutableStateOf(false) }
     // Entrar pelo celular: QR Code na TV abre uma página no celular (mesmo Wi-Fi) para digitar usuário e senha.
     // Só fica aberta enquanto esta tela aparece, aceita um envio só e fecha.
     var celularUrl by remember { mutableStateOf<String?>(null) }
@@ -410,6 +416,7 @@ fun ZarkLoginScreen(
                     runCatching { uri.openUri(ZarkConfig.WHATSAPP) }
                 }
             }
+            BotaoIconeTexto("Pedir teste grátis", AppIcons.Star, Modifier.fillMaxWidth().height(if (baixo) 42.dp else 48.dp)) { testeAberto = true }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(AppIcons.Refresh, tint = Color(0x99FFFFFF), size = 14.dp)
                 Text(
@@ -469,6 +476,10 @@ fun ZarkLoginScreen(
                 Spacer(Modifier.height(16.dp))
                 Text("Versão $versao", color = Color(0x66FFFFFF), fontSize = 11.sp)
             }
+        }
+        if (testeAberto) {
+            androidx.activity.compose.BackHandler { testeAberto = false }
+            TesteGratisDialogo { testeAberto = false }
         }
     }
 }
