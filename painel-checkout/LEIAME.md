@@ -43,3 +43,22 @@ No admin há o campo **URL de renovação automática**. Quando um Pix é pago, 
 `{ usuario, servidor, dias, pedido, valor }` para essa URL — é onde o ZarkPlay Gestor vai renovar o
 cliente sozinho no painel do servidor. Enquanto não estiver ligado, o aviso de "PIX PAGO" chega no
 seu WhatsApp para você renovar.
+
+## Novidades (dez/2026): canal do jogo, teste grátis e Indique e ganhe
+
+Tudo fica no mesmo admin (`/checkout/admin`), mais embaixo:
+
+- **Canal de cada jogo**: lista os jogos de hoje. Escreva o nome do canal (como aparece na lista do servidor,
+  ex.: `SPORTV 2`) e salve. Todos os apps abrem esse canal primeiro naquele jogo.
+- **Teste grátis**: página `https://painel.zarktvqx.cfd/checkout/teste`. O app mostra o QR Code (TV) ou o link
+  (celular). Cada pedido chega no seu WhatsApp e aparece na lista do admin, com os botões
+  "Teste liberado" e "Virou cliente".
+- **Indique e ganhe**: o código de cada cliente é o próprio usuário em maiúsculas. O app mostra o código
+  (Perfil → Convidar amigos). Quando um indicado vira cliente, o admin avisa para você dar os dias de bônus
+  (padrão 7, você muda no admin) a quem indicou; depois clique em "Dei … dias".
+
+### Como atualizar na VPS
+
+Na pasta do repositório atualizado (`git pull`), entre em `painel-checkout` e rode `bash instalar.sh`.
+Ele copia o `server.js` novo e reinicia o serviço. Configuração, pedidos e senha continuam como estão.
+O Caddy não muda (a página de teste também fica em `/checkout`).
