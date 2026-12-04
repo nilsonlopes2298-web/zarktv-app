@@ -177,14 +177,7 @@ abstract class CapturasBase(private val sufixo: String) {
             Spacer(Modifier.height(12.dp))
             PlacarPartida(j, true, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (j.estado != "post") {
-                    PilulaJogo(AppIcons.Grid, "Tela cheia", comCanal, Modifier.weight(1f)) {}
-                    PilulaJogo(AppIcons.Refresh, "Canal", false, Modifier.weight(1f)) {}
-                }
-                if (j.estado == "pre") PilulaJogo(AppIcons.Bell, "Lembrar", false, Modifier.weight(1f)) {}
-                PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f)) {}
-            }
+            BotoesPartidaCel(j, comCanal && j.estado == "in", false, {}, {}, {}, {})
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().background(ZarkCores.Superficie, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp)) {
                 if (aba == 0) AbaLances(j, detalhes) else AbaEstatisticas(j, detalhes)

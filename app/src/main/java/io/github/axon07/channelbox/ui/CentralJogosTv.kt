@@ -164,16 +164,16 @@ private fun PainelJogoTv(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean
             }
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 TimePainel(j.casa, Modifier.weight(1f))
-                Column(Modifier.width(170.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(132.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (j.estado == "pre") {
                         Text("${diaDoJogo(j.inicio)} · ${horaJogo(j.inicio)}", color = C.Texto2, fontSize = 15.sp, maxLines = 1)
                         val falta = (j.inicio - agora).coerceAtLeast(0) / 1000
                         if (falta in 1..(48 * 3600)) Text(
                             "%02d:%02d:%02d".format(falta / 3600, falta % 3600 / 60, falta % 60),
-                            color = C.Texto, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
+                            color = C.Texto, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
                         )
                     } else {
-                        Text("${j.casa.placar ?: 0}  –  ${j.fora.placar ?: 0}", color = C.Texto, fontSize = 46.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${j.casa.placar ?: 0}  –  ${j.fora.placar ?: 0}", color = C.Texto, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(
                             if (j.estado == "in") (if (offline) "${j.relogio.ifBlank { "ao vivo" }} (às ${horaRecebida ?: "--:--"})" else statusAoVivo(j)) else statusFinal(j),
                             color = if (j.estado == "in" && !offline) C.Vermelho else C.Texto2, fontSize = 15.sp, maxLines = 1,
@@ -205,9 +205,9 @@ private fun PainelJogoTv(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean
 @Composable
 private fun TimePainel(t: ZarkJogos.Time, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Escudo(t.logo, t.nome, 84)
+        Escudo(t.logo, t.nome, 72)
         Spacer(Modifier.height(10.dp))
-        Text(t.nome, color = C.Texto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(t.nome, color = C.Texto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

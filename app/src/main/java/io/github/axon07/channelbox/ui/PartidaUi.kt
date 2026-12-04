@@ -43,29 +43,19 @@ internal fun ArtePartida(j: ZarkJogos.Jogo, compacto: Boolean, temCanal: Boolean
     var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (j.estado == "pre") LaunchedEffect(j.id) { while (true) { delay(1_000); agora = System.currentTimeMillis() } }
     val escudo = if (compacto) 52 else 72
+    // O placar, os escudos e o campeonato já aparecem logo ao lado/abaixo (PlacarPartida): aqui só o que muda
+    // em cada momento, sem repetir informação.
     Box(modifier.fillMaxSize().background(C.Fundo)) {
         FundoEstadio(Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LigaSimbolo(j.ligaLogo, j.liga, if (compacto) 16 else 20)
-                Spacer(Modifier.width(6.dp))
-                Text(j.liga, color = C.Texto2, fontSize = if (compacto) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Escudo(j.casa.logo, j.casa.nome, escudo)
-                Box(Modifier.width(if (compacto) 120.dp else 170.dp), contentAlignment = Alignment.Center) {
-                    when (j.estado) {
-                        "pre" -> Text("x", color = C.Texto2, fontSize = if (compacto) 22.sp else 28.sp, fontWeight = FontWeight.Bold)
-                        else -> Text("${j.casa.placar ?: 0} – ${j.fora.placar ?: 0}", color = C.Texto, fontSize = if (compacto) 30.sp else 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                Escudo(j.fora.logo, j.fora.nome, escudo)
-            }
-            Spacer(Modifier.height(10.dp))
+        Column(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             when (j.estado) {
                 "pre" -> {
-                    Text("${diaDoJogo(j.inicio)} às ${horaJogo(j.inicio)}", color = C.Texto, fontSize = if (compacto) 13.sp else 15.sp, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Escudo(j.casa.logo, j.casa.nome, escudo)
+                        Text("x", color = C.Texto2, fontSize = if (compacto) 22.sp else 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp))
+                        Escudo(j.fora.logo, j.fora.nome, escudo)
+                    }
+                    Text("Começa ${diaDoJogo(j.inicio).lowercase()} às ${horaJogo(j.inicio)}", color = C.Texto, fontSize = if (compacto) 13.sp else 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
                     val rest = ((j.inicio - agora) / 1000).coerceAtLeast(0)
                     if (rest in 1..(48 * 3600)) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         BlocoTempo("%02d".format(rest / 3600), compacto); Text(":", color = C.Texto2, fontSize = 18.sp)
@@ -78,13 +68,18 @@ internal fun ArtePartida(j: ZarkJogos.Jogo, compacto: Boolean, temCanal: Boolean
                     )
                 }
                 "in" -> {
-                    Text(statusAoVivo(j), color = C.Vermelho, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    AppIcon(AppIcons.Tv, tint = C.Texto2, size = if (compacto) 34.dp else 44.dp)
+                    Text("Transmissão ainda não disponível", color = C.Texto, fontSize = if (compacto) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
                     Text(
-                        "Transmissão ainda não disponível. Assim que o canal for confirmado, ela abre aqui sozinha.",
-                        color = C.Texto2, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp).width(if (compacto) 280.dp else 360.dp),
+                        "O jogo está rolando. Assim que um canal for confirmado, o vídeo abre aqui sozinho.",
+                        color = C.Texto2, fontSize = if (compacto) 12.sp else 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).width(if (compacto) 270.dp else 380.dp),
                     )
                 }
-                else -> Text(statusFinal(j), color = C.Texto2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                else -> {
+                    AppIcon(AppIcons.Trofeu, tint = C.Texto2, size = if (compacto) 34.dp else 44.dp)
+                    Text("Partida encerrada", color = C.Texto, fontSize = if (compacto) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                    Text("Veja os lances e as estatísticas abaixo.", color = C.Texto2, fontSize = if (compacto) 12.sp else 14.sp, modifier = Modifier.padding(top = 4.dp))
+                }
             }
         }
     }
@@ -118,7 +113,7 @@ internal fun PlacarPartida(j: ZarkJogos.Jogo, compacto: Boolean, modifier: Modif
                 Spacer(Modifier.height(4.dp))
                 when (j.estado) {
                     "in" -> ZarkSelo(statusAoVivo(j).uppercase())
-                    "post" -> ZarkSelo(statusFinal(j).uppercase(), C.Superficie2)
+                    "post" -> Text(statusFinal(j), color = C.Texto2, fontSize = if (compacto) 12.sp else 14.sp, textAlign = TextAlign.Center, maxLines = 2)
                     else -> ZarkSelo(if (j.codigo.contains("POSTPONED", true)) "ADIADO" else diaDoJogo(j.inicio).uppercase(), C.Superficie2)
                 }
             }

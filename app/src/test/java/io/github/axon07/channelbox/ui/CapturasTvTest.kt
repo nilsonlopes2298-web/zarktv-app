@@ -43,7 +43,7 @@ class CapturasTvTest : CapturasBase("tv960x540") {
         Column(Modifier.fillMaxSize().background(ZarkCores.Fundo).padding(horizontal = 28.dp, vertical = 18.dp)) {
             CentralJogosTvConteudo(lista, fonte, recebida, setOf("5"), { comCanal && it.canaisPainel.isNotEmpty() }, {}, foco)
         }
-        LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); runCatching { foco.requestFocus() } }
     }
 
     @Test fun t01_central_tv() {

@@ -1165,18 +1165,14 @@ private fun JogoAberto(
             Column(mod, horizontalAlignment = Alignment.CenterHorizontally) {
                 PlacarPartida(j, compacto, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(16.dp))
-                if (compacto) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Celular: botões pequenos e iguais (só o principal em vermelho).
-                    if (j.estado != "post") {
-                        PilulaJogo(AppIcons.Grid, "Tela cheia", canal != null, Modifier.weight(1f)) { if (canal != null) onFull() }
-                        PilulaJogo(AppIcons.Refresh, "Canal", false, Modifier.weight(1f), onMudar)
-                    }
-                    if (j.estado == "pre") PilulaJogo(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f)) {
+                if (compacto) BotoesPartidaCel(
+                    j, canal != null, lembrete, onFull = { if (canal != null) onFull() }, onMudar = onMudar, onVoltar = onVoltar,
+                    onLembrar = {
                         lembrete = io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
                         vm.showToast(if (lembrete) "Vamos te avisar quando o jogo começar" else "Lembrete removido")
-                    }
-                    PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f), onVoltar)
-                } else Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    },
+                )
+                else Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // TV (encaixe do Lovable): Tela cheia na largura toda; Próximo canal e Lembrar lado a lado; Voltar embaixo.
                     if (j.estado == "post") PilulaTv(AppIcons.Close, "Voltar aos jogos", true, Modifier.fillMaxWidth().focusRequester(foco), onVoltar)
                     else PilulaTv(AppIcons.Grid, if (canal != null) "Tela cheia" else "Aguardando transmissão", canal != null, Modifier.fillMaxWidth().focusRequester(foco)) { if (canal != null) onFull() }
@@ -1486,6 +1482,22 @@ internal fun PilulaTv(icone: ImageVector, label: String, destaque: Boolean, modi
     }
 }
 
+/**
+ * Botões do jogo no celular: a ação principal ocupa a largura toda (cabe em telas de 360 dp sem cortar o texto) e as
+ * secundárias ficam lado a lado embaixo. Depois do jogo só sobra "Voltar".
+ */
+@Composable
+internal fun BotoesPartidaCel(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, temCanal: Boolean, lembrete: Boolean, onFull: () -> Unit, onMudar: () -> Unit, onVoltar: () -> Unit, onLembrar: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (j.estado != "post") PilulaJogo(AppIcons.Grid, if (temCanal) "Tela cheia" else "Aguardando transmissão", temCanal, Modifier.fillMaxWidth(), onFull)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (j.estado != "post") PilulaJogo(AppIcons.Refresh, "Outro canal", false, Modifier.weight(1f), onMudar)
+            if (j.estado == "pre") PilulaJogo(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f), onLembrar)
+            PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f), onVoltar)
+        }
+    }
+}
+
 /** Botão pequeno do jogo no celular: ícone + texto numa pílula de 40 dp. */
 @Composable
 internal fun PilulaJogo(icone: ImageVector, label: String, destaque: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -1497,7 +1509,7 @@ internal fun PilulaJogo(icone: ImageVector, label: String, destaque: Boolean, mo
     ) {
         AppIcon(icone, tint = Color.White, size = 16.dp)
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
