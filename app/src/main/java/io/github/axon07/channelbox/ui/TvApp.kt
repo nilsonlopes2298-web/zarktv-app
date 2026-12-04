@@ -270,19 +270,8 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     val zarkCtxJogo = LocalContext.current
     fun jogoEsperando(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo) =
         j.estado == "pre" && j.inicio - System.currentTimeMillis() > 30 * 60_000L // libera o canal 30 minutos antes do jogo
-    // Jogo aberto: uns 20 min depois do fim (≈ 2h10 depois do início) fecha sozinho e para o canal.
-    LaunchedEffect(jogoAberto) {
-        val j = jogoAberto ?: return@LaunchedEffect
-        val fim = j.inicio + (2 * 60 + 10) * 60_000L
-        while (System.currentTimeMillis() < fim) kotlinx.coroutines.delay(60_000)
-        if (jogoAberto?.id == j.id && io.github.axon07.channelbox.system.Aparelho.soCelular) {
-            jogoAberto = null
-            vm.enterLibrary()
-            vm.showToast("O jogo terminou")
-        }
-    }
     // Chegou a hora do jogo aberto que estava esperando: liga o canal sozinho.
-    LaunchedEffect(jogoAberto) {
+    LaunchedEffect(jogoAberto?.id) {
         val j = jogoAberto ?: return@LaunchedEffect
         if (!jogoEsperando(j)) return@LaunchedEffect
         while (jogoEsperando(j)) kotlinx.coroutines.delay(20_000)
@@ -292,26 +281,56 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
         }
     }
     fun canaisDoJogo(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): List<ChannelEntity> {
-        // Canais de filme nunca entram (ex.: transmissão "Max" não pode abrir o Cinemax / HBO Max).
+        // ZarkTV (Sports Engine): só entra canal com EVIDÊNCIA de que passa ESTE jogo. Nada de "qualquer canal de
+        // esportes" nem "canal com o nome do time": um canal no ar não quer dizer que está passando a partida.
+        // 1) Definido no painel para o jogo ("SPORTV 2", ou "Five: PREMIERE 2" = só para quem está no Five).
+        // 2) Automático: a fonte informa a emissora e ela corresponde a UM canal da lista (com suas qualidades).
+        //    Nome genérico que cobre vários canais diferentes (ex.: "Premiere" → Premiere 1…8) não basta.
+        // 3) Nada confirmado → lista vazia → a tela mostra "Transmissão ainda não disponível."
         val filme = Regex("""cinemax|hbo|telecine|megapix|warner|tnt series|space|universal|sony|axn|amc|tcm|cine|filmes|series|séries|novela""", RegexOption.IGNORE_CASE)
         fun ehFilme(ch: ChannelEntity) = filme.containsMatchIn(ch.name) || filme.containsMatchIn(ch.groupTitle)
         fun palavra(t: String) = Regex("""(^|[^a-z0-9])""" + Regex.escape(t.lowercase().trim()) + """($|[^a-z0-9])""")
-        val genericos = setOf("max", "star", "star+", "paramount", "paramount+", "prime", "prime video", "globoplay", "youtube", "app")
-        val transmissao = j.canais.map { it.trim() }.filter { it.length >= 3 && it.lowercase() !in genericos }
-        val porTransmissao = allChannels.filter { ch -> !ehFilme(ch) && transmissao.any { palavra(it).containsMatchIn(ch.name.lowercase()) } }
-        fun limpa(t: String) = t.lowercase().replace(Regex("[^a-z0-9]"), "")
-        val times = listOf(j.casa.nome, j.fora.nome).map(::limpa).filter { it.length >= 4 }
-        val porTime = allChannels.filter { ch -> !ehFilme(ch) && times.any { limpa(ch.name).contains(it) } }
-        val esporte = Regex("""premiere|espn|sportv|tnt ?sports|band ?sports|combate|caz[eé] ?tv|disney ?\+|goat|nosso futebol|onefootball|dazn|eleven|\bsports?\b|futebol|ppv|pay-per-view|jogos""", RegexOption.IGNORE_CASE)
-        val esportes = allChannels.filter { !ehFilme(it) && (esporte.containsMatchIn(it.name) || esporte.containsMatchIn(it.groupTitle)) }
-        val lista = (porTime + porTransmissao + esportes).distinctBy { it.id }.take(60)
-        // ZarkTV: canal escolhido no painel para este jogo vem sempre primeiro (vale para todos os clientes).
-        val doPainel = ZarkPainelExtras.canaisDoJogo(j.id).flatMap { nome ->
+        val servidores = io.github.axon07.channelbox.data.ZarkConfig.cached(zarkCtxJogo).map { it.name.lowercase() }.toSet()
+        val servidorAtual = vm.settings.value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty().lowercase()
+        val manuais = (j.canaisPainel + ZarkPainelExtras.canaisDoJogo(j.id)).mapNotNull { e ->
+            val prefixo = e.substringBefore(':', "").trim().lowercase()
+            if (prefixo.isNotEmpty() && prefixo in servidores) e.substringAfter(':').trim().takeIf { prefixo == servidorAtual }
+            else e.trim()
+        }.filter { it.isNotEmpty() }.distinct()
+        val doPainel = manuais.flatMap { nome ->
             val n = nome.lowercase().trim()
             allChannels.filter { ch -> ch.name.lowercase().trim() == n }.ifEmpty { allChannels.filter { ch -> !ehFilme(ch) && palavra(n).containsMatchIn(ch.name.lowercase()) } }
         }.distinctBy { it.id }
-        // Memória: o que já funcionou vem primeiro; o que deu erro há pouco vai para o fim.
-        return (doPainel + MemoriaCanais.ordenar(zarkCtxJogo, lista.filter { ch -> doPainel.none { it.id == ch.id } }) { it.id })
+        val genericos = setOf("max", "star", "star+", "paramount", "paramount+", "prime", "prime video", "globoplay", "youtube", "app", "disney+", "espn app")
+        val transmissao = j.canais.map { it.trim() }.filter { it.length >= 3 && it.lowercase() !in genericos }
+        val automaticos = transmissao.flatMap { t ->
+            val achados = allChannels.filter { ch -> !ehFilme(ch) && palavra(t).containsMatchIn(ch.name.lowercase()) }
+            // Confirmado só se todos os achados são o MESMO canal (variações de qualidade FHD/HD/SD/H265).
+            if (achados.map { Qualidades.base(it.name) }.distinct().size == 1) achados else emptyList()
+        }.distinctBy { it.id }
+        // Memória: dentro das opções confirmadas, o que já funcionou neste aparelho vem antes.
+        return doPainel + MemoriaCanais.ordenar(zarkCtxJogo, automaticos.filter { ch -> doPainel.none { it.id == ch.id } }) { it.id }
+    }
+    // Jogo aberto: placar, status e canais seguem o motor (sem fechar por tempo fixo: prorrogação, pênaltis e
+    // atrasos são respeitados pelo status real). Atualizar o placar NUNCA mexe no player.
+    LaunchedEffect(jogoAberto?.id) {
+        val id = jogoAberto?.id ?: return@LaunchedEffect
+        while (jogoAberto?.id == id) {
+            kotlinx.coroutines.delay(45_000)
+            val novo = runCatching { io.github.axon07.channelbox.data.ZarkJogos.hoje(vm.zarkHttp) }.getOrDefault(emptyList()).firstOrNull { it.id == id }
+            if (novo != null && jogoAberto?.id == id && novo != jogoAberto) jogoAberto = novo
+            // Ainda sem canal confirmado: confere de novo (você pode ter definido o canal no painel agora).
+            if (candidatosJogo.isEmpty() && jogoAberto?.id == id) {
+                runCatching { ZarkPainelExtras.atualizarCanais(vm.zarkHttp, zarkCtxJogo) }
+                val atual = jogoAberto ?: break
+                val c = canaisDoJogo(atual)
+                if (c.isNotEmpty()) {
+                    candidatosJogo = c
+                    jogoCanalIdx = 0
+                    if (!jogoEsperando(atual)) c.first().let { ch -> vm.withChannelAccess(ch) { vm.tune(ch) } }
+                }
+            }
+        }
     }
     // Opções do jogo para os botões embaixo do vídeo (FHD, HD, SD, outros canais…).
     androidx.compose.runtime.SideEffect {

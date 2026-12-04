@@ -31,6 +31,9 @@ android {
         versionName = appVersionName
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"nilsonlopes2298-web/zarktv-app\"")
+        // Motor esportivo: vazio = segue a chave "esportes" do config.json (padrão: desligado).
+        buildConfigField("String", "ESPORTES_URL", "\"\"")
+        buildConfigField("boolean", "HOMOLOG", "false")
     }
 
     // ZarkTV: três versões do mesmo código.
@@ -95,6 +98,17 @@ android {
             // Official releases are signed with the permanent key so in-app updates install over
             // the old version. Local/CI test builds fall back to the debug key.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        // HOMOLOGAÇÃO: APK de teste que instala AO LADO do oficial (pacote com ".homolog"), não se atualiza
+        // sozinho e já usa o motor esportivo de teste. Nunca vai para os clientes (só sai como artefato do GitHub).
+        create("homolog") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".homolog"
+            versionNameSuffix = "-homolog"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "HOMOLOG", "true")
+            buildConfigField("String", "ESPORTES_URL", "\"https://painel.zarktvqx.cfd/homolog/checkout/api/sports/v1\"")
         }
     }
 

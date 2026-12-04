@@ -29,13 +29,32 @@ object ZarkJogos {
         val estado: String, // pre | in | post
         val detalhe: String,
         val casa: Time, val fora: Time, val canais: List<String>,
+        // Campos do motor esportivo (vazios no modo antigo):
+        val codigo: String = "",            // STATUS_HALFTIME, STATUS_FINAL_PEN, STATUS_POSTPONED…
+        val relogio: String = "",           // minuto do jogo ("67'")
+        val canaisPainel: List<String> = emptyList(), // canais definidos por você no painel para este jogo
+        val desatualizado: Boolean = false, // a fonte está falhando: placar pode estar atrasado
+        val relevancia: Int = 0,
     )
+
+    /** Situação da última lista (para a tela dizer a verdade quando o painel/fonte falhar). */
+    @Volatile var ultimaFonte: String = "ok"
+    @Volatile var ultimaRecebidaEm: Long = 0L
 
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.content
     private fun JsonObject.o(k: String) = this[k] as? JsonObject
     private fun JsonObject.a(k: String) = (this[k] as? JsonArray).orEmpty()
 
     suspend fun hoje(http: OkHttpClient): List<Jogo> = withContext(Dispatchers.IO) {
+        // Motor esportivo ligado: uma lista central para todas as telas (aba, alerta de gol, lembretes, destaque),
+        // com cache e pedido condicional. Nunca volta a consultar a ESPN direto quando o motor está ligado.
+        if (ZarkEsportes.ativo()) {
+            val l = ZarkEsportes.jogos(http)
+            ultimaFonte = l.fonte
+            ultimaRecebidaEm = l.recebidaEm
+            return@withContext l.jogos
+        }
+        ultimaFonte = "ok"
         val rapido = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
         coroutineScope {
             LIGAS.map { lg ->
@@ -108,6 +127,7 @@ object ZarkJogoDetalhes {
     )
 
     suspend fun buscar(http: OkHttpClient, jogo: ZarkJogos.Jogo): Detalhes? = withContext(Dispatchers.IO) {
+        if (ZarkEsportes.ativo()) return@withContext ZarkEsportes.detalhes(http, jogo.id, jogo.estado == "in").second
         if (jogo.id.isBlank() || jogo.ligaSlug.isBlank()) return@withContext null
         val txt = runCatching {
             http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build().newCall(

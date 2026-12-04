@@ -43,6 +43,8 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
      * version.json ({"version":"1.12.0","url":"…/zarktv.apk","obrigatoria":true,"notas":"…"}).
      */
     suspend fun latest(): ReleaseInfo? = withContext(Dispatchers.IO) {
+        // APK de homologação nunca se atualiza sozinho (seria trocado pela versão dos clientes).
+        if (BuildConfig.HOMOLOG) return@withContext null
         val estavel = baixarInfo("latest")
         if (!canalBeta(context)) return@withContext estavel
         // Versões de teste ligadas: fica com a mais nova entre a de teste e a dos clientes.

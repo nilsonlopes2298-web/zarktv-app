@@ -1044,8 +1044,8 @@ private fun AbaJogos(vm: TvViewModel, compacto: Boolean, onAssistir: (io.github.
                                 )
                                 Text(
                                     when (j.estado) {
-                                        "in" -> "Em andamento"
-                                        "post" -> "Encerrado"
+                                        "in" -> statusAoVivo(j)
+                                        "post" -> statusFinal(j)
                                         else -> java.text.SimpleDateFormat("dd/MM", java.util.Locale("pt", "BR")).format(java.util.Date(j.inicio)) +
                                             if (io.github.axon07.channelbox.data.ZarkLembretes.tem(ctxJogos, j.id)) "  ⏰" else ""
                                     },
@@ -1136,13 +1136,13 @@ private fun JogoAberto(
                                 EscudoArte(j.fora, if (compacto) 52.dp else 72.dp)
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text("Hoje às $hora", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("${diaDoJogo(j.inicio)} às $hora", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(relogio, color = Color(0xFFFFD54F), fontSize = if (compacto) 24.sp else 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
                             Text("O canal abre 30 minutos antes do jogo", color = Color(0x99FFFFFF), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 } else if (canal == null) {
-                    Text("Nenhum canal encontrado.\nUse \"Mudar de canal\".", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
+                    Text("Transmissão ainda não disponível.\nAssim que o canal for confirmado, ela abre aqui sozinha.", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
                 }
                 // Canal já liberado (30 min antes), mas o jogo ainda não começou: avisa a hora em cima do vídeo.
                 if (canal != null && !naoComecou && j.estado == "pre") AvisoInicioJogo(j, Modifier.align(Alignment.TopStart).padding(8.dp))
@@ -1163,7 +1163,7 @@ private fun JogoAberto(
                         Text(if (j.estado == "pre") hora else "${j.casa.placar ?: 0} - ${j.fora.placar ?: 0}", color = Color.White, fontSize = if (compacto) 26.sp else 34.sp, fontWeight = FontWeight.Bold)
                         Text(data, color = Color(0xCCFFFFFF), fontSize = 12.sp)
                         Text(
-                            when (j.estado) { "in" -> "Em andamento"; "post" -> "Encerrado"; else -> "Não começou" },
+                            when (j.estado) { "in" -> statusAoVivo(j); "post" -> statusFinal(j); else -> if (j.codigo.contains("POSTPONED", true)) "Adiado" else "Não começou" },
                             color = Color.White, fontSize = 12.sp,
                             modifier = Modifier.padding(top = 4.dp).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 2.dp),
                         )
@@ -2408,4 +2408,35 @@ private fun ProgramacaoCanal(canal: ChannelEntity, progs: List<ProgramEntity>, n
             }
         }
     }
+}
+
+/** "Hoje", "Amanhã", "Ontem" ou "sáb 06/12" — nunca "Hoje" para um jogo de outro dia. */
+internal fun diaDoJogo(inicio: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    fun dia(ms: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(java.util.Calendar.YEAR) * 1000 + it.get(java.util.Calendar.DAY_OF_YEAR) }
+    val hoje = dia(cal.timeInMillis)
+    return when (dia(inicio)) {
+        hoje -> "Hoje"
+        dia(cal.timeInMillis + 86_400_000L) -> "Amanhã"
+        dia(cal.timeInMillis - 86_400_000L) -> "Ontem"
+        else -> java.text.SimpleDateFormat("EEE dd/MM", java.util.Locale("pt", "BR")).format(java.util.Date(inicio))
+    }
+}
+
+/** Ao vivo: minuto do jogo e intervalo, prorrogação, pênaltis (quando o motor informa). */
+internal fun statusAoVivo(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): String = when {
+    j.codigo.contains("HALFTIME", true) -> "Intervalo"
+    j.codigo.contains("SHOOTOUT", true) || j.codigo.contains("PEN", true) -> "Pênaltis"
+    j.codigo.contains("EXTRA", true) || j.codigo.contains("OVERTIME", true) -> "Prorrogação " + j.relogio
+    j.codigo.contains("SUSPENDED", true) || j.codigo.contains("DELAYED", true) -> "Interrompido"
+    j.relogio.isNotBlank() -> "Ao vivo " + j.relogio
+    else -> "Em andamento"
+} + if (j.desatualizado) " · atrasado" else ""
+
+/** Encerrado: indica prorrogação e pênaltis quando a fonte informa. */
+internal fun statusFinal(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): String = when {
+    j.codigo.contains("PEN", true) -> "Encerrado (pênaltis)"
+    j.codigo.contains("AET", true) || j.codigo.contains("EXTRA", true) -> "Encerrado (prorrogação)"
+    j.codigo.contains("CANCEL", true) -> "Cancelado"
+    else -> "Encerrado"
 }

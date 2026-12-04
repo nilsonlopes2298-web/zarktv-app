@@ -32,6 +32,7 @@ class App : Application(), ImageLoaderFactory {
         io.github.axon07.channelbox.player.ZarkRelatorio.vigiarTravamentos(this)
         io.github.axon07.channelbox.ui.ZarkLeve.detectar(this)
         io.github.axon07.channelbox.ui.ZarkLayout.atualizar(this)
+        io.github.axon07.channelbox.data.ZarkEsportes.iniciar(this)
         // ZarkTV: refaz os avisos dos jogos marcados (o Android apaga os alarmes quando o aparelho reinicia).
         runCatching {
             io.github.axon07.channelbox.data.ZarkLembretes.lista(this).filter { !it.id.startsWith("epg:") }
