@@ -317,7 +317,9 @@ private fun Time(t: ZarkJogos.Time, modifier: Modifier, tamanho: Int) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(tamanho.dp), contentAlignment = Alignment.Center) {
             if (t.logo != null) AsyncImage(t.logo, t.nome, modifier = Modifier.size(tamanho.dp))
-            else Text(t.nome.take(3).uppercase(), color = CTexto2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            else Box(Modifier.size(tamanho.dp).clip(CircleShape).background(CSuperficie2), contentAlignment = Alignment.Center) {
+                Text(t.nome.take(1).uppercase(), color = CTexto2, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(t.nome, color = CTexto, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -338,11 +340,11 @@ private fun CartaoCentral(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolea
             Spacer(Modifier.height(6.dp))
             LinhaTime(j.fora, j.estado != "pre")
         }
-        Column(Modifier.width(96.dp), horizontalAlignment = Alignment.End) {
+        Column(Modifier.width(112.dp), horizontalAlignment = Alignment.End) {
             Text(
                 when (j.estado) { "in" -> statusAoVivo(j); "post" -> statusFinal(j); else -> if (j.codigo.contains("POSTPONED", true)) "Adiado" else hora(j.inicio) },
-                color = if (j.estado == "in") CVermelho else CTexto, fontSize = if (j.estado == "pre") 16.sp else 12.sp,
-                fontWeight = if (j.estado == "pre") FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                color = if (j.estado == "in") CVermelho else if (j.estado == "post") CTexto2 else CTexto, fontSize = if (j.estado == "pre") 16.sp else 12.sp,
+                fontWeight = if (j.estado == "pre") FontWeight.Bold else FontWeight.Medium, maxLines = 2, textAlign = TextAlign.End,
             )
             if (temCanal && j.estado != "post") Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(CVerde))
@@ -361,7 +363,11 @@ private fun CartaoCentral(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolea
 @Composable
 private fun LinhaTime(t: ZarkJogos.Time, comPlacar: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { if (t.logo != null) AsyncImage(t.logo, null, modifier = Modifier.size(24.dp)) }
+        // Escudo; sem imagem (ou enquanto carrega), as iniciais do time num círculo.
+        Box(Modifier.size(24.dp).clip(CircleShape).background(if (t.logo == null) CSuperficie2 else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (t.logo != null) AsyncImage(t.logo, null, modifier = Modifier.size(24.dp))
+            else Text(t.nome.take(1).uppercase(), color = CTexto2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
         Spacer(Modifier.width(8.dp))
         Text(t.nome, color = CTexto, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (comPlacar) Text(t.placar ?: "-", color = CTexto, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
