@@ -88,7 +88,8 @@ class ZarkKidsTest {
     @Test fun catalogoBuscaEFavoritosDoViewModel() {
         val c = app
         val vm = TvViewModel(c)
-        Thread.sleep(1_500); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        // Ao abrir, o app limpa itens de listas que não existem (aqui, todas): espera essa limpeza acabar antes de semear.
+        repeat(40) { Thread.sleep(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
         kotlin.concurrent.thread { c.container.repository.vod.insertAllBlocking(listOf(v("k_ok", "Turma Livre"), v("k_sem", "Sem Classificação"), v("k_16", "Ação Pesada"))) }.join()
         ZarkKids.guardar(c, "k_ok", 0); ZarkKids.guardar(c, "k_16", 16)
         ZarkKids.setAtivo(c, true); ZarkKids.setFaixa(c, 0); ZarkPrefs.alternarFavorito(c, "k_16")
