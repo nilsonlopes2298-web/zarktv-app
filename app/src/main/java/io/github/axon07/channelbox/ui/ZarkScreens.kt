@@ -125,8 +125,13 @@ fun ZarkLoginScreen(
         if (refreshState is RefreshState.Running && !refreshState.background) sawRunning = true
         val pronto = refreshState is RefreshState.Done || (refreshState as? RefreshState.Running)?.background == true
         if (sawRunning && pronto && !sucesso) {
-            // Deu certo: animação de boas-vindas e só então a tela inicial.
-            sucesso = true
+            // Deu certo. No celular entra direto; na TV mostra a animação de boas-vindas antes.
+            if (io.github.axon07.channelbox.system.Aparelho.soCelular) onDone() else sucesso = true
+        }
+    }
+    // Separado do de cima: se o estado do carregamento mudar durante a animação, a entrada não pode travar.
+    LaunchedEffect(sucesso) {
+        if (sucesso) {
             delay(2_200)
             onDone()
         }
@@ -352,7 +357,7 @@ fun ZarkLoginScreen(
         val P = io.github.axon07.channelbox.system.PhoneLink
         val link = io.github.axon07.channelbox.system.PhoneLink(
             formulario = P.paginaZark("Entrar no ZarkTV", formCelular(servers.map { it.name }, servers.getOrNull(sel)?.name)),
-            enviado = P.paginaZark("Enviado ✓", "<p>Olhe para a TV: o ZarkTV está entrando na sua conta.</p><p>Pode fechar esta página.</p>"),
+            enviado = P.paginaZark("", PAGINA_QR_SUCESSO),
             umaVez = true,
         ) { f ->
             val u = f["user"]?.trim().orEmpty()
@@ -1028,3 +1033,20 @@ object ParedeEntrada {
     val CANAIS = listOf("premiere", "sportv", "globo", "tnt", "hbo", "band-sports", "espn-4", "warner-channel", "cartoon-network")
         .map { "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/brazil/$it-br.png" }
 }
+
+/** Página que aparece no celular depois de mandar usuário e senha pelo QR Code: ✓ animado de boas-vindas. */
+private const val PAGINA_QR_SUCESSO = """<style>
+main h1:empty{display:none}
+.ok{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:18vh}
+.circ{width:120px;height:120px;border-radius:50%;background:#e50914;box-shadow:0 0 0 4px rgba(255,255,255,.2),0 0 40px rgba(229,9,20,.6);
+ display:flex;align-items:center;justify-content:center;transform:scale(0);animation:pop .6s cubic-bezier(.3,1.6,.5,1) forwards}
+.circ svg{width:64px;height:64px}
+.circ path{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80;animation:risca .45s .3s ease-out forwards}
+.txt{opacity:0;transform:translateY(20px);animation:sobe .5s .55s ease-out forwards}
+.txt b{display:block;color:#fff;font-size:30px;margin:22px 0 6px}
+.txt p{color:#ddd;font-size:16px;margin:4px 0}
+@keyframes pop{to{transform:scale(1)}}@keyframes risca{to{stroke-dashoffset:0}}@keyframes sobe{to{opacity:1;transform:none}}
+body{background:radial-gradient(circle at 50% 40%,#b0060f,#0a0a0a 75%) fixed}
+</style>
+<div class="ok"><div class="circ"><svg viewBox="0 0 64 64"><path d="M16 34 L28 45 L48 22"/></svg></div>
+<div class="txt"><b>Tudo certo!</b><p>Aproveite os melhores jogos, filmes e séries.</p><p>Olhe para a TV: o ZarkTV está entrando na sua conta. Pode fechar esta página.</p></div></div>"""
