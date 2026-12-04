@@ -346,6 +346,8 @@ data class ZarkInfo(
     val capa: String?,
     /** Código do filme/série no TMDB (o servidor Xtream manda em "tmdb"/"tmdb_id"); usado no "Pular abertura". */
     val tmdb: Int? = null,
+    /** Classificação indicativa em idade (ZarkKids.idadeDoTexto), null = o servidor não informou. */
+    val classificacao: Int? = null,
 )
 
 object ZarkFicha {
@@ -382,6 +384,7 @@ object ZarkFicha {
                 fundo = i.fundo(),
                 capa = i.txt("movie_image", "cover", "cover_big"),
                 tmdb = i.txt("tmdb", "tmdb_id")?.toIntOrNull()?.takeIf { it > 0 },
+                classificacao = ZarkKids.idadeDoTexto(i.txt("age", "mpaa_rating", "rating_mpaa", "certification", "classification", "content_rating")),
             ).also { cache[chave] = it }
         }
 }
@@ -444,12 +447,13 @@ object ZarkPrefs {
     fun adulto(c: Context) = p(c).getBoolean("adulto_liberado", false)
     fun setAdulto(c: Context, on: Boolean) = p(c).edit().putBoolean("adulto_liberado", on).apply()
 
-    fun favoritos(c: Context): Set<String> = p(c).getStringSet("vod_fav", emptySet()).orEmpty()
+    // Favoritos separados por perfil: o perfil infantil (ZarkKids) tem os seus.
+    fun favoritos(c: Context): Set<String> = p(c).getStringSet(ZarkKids.chaveFavoritos(c), emptySet()).orEmpty()
     fun ehFavorito(c: Context, id: String) = id in favoritos(c)
     fun alternarFavorito(c: Context, id: String): Boolean {
         val s = favoritos(c).toMutableSet()
         val on = if (id in s) { s.remove(id); false } else { s.add(id); true }
-        p(c).edit().putStringSet("vod_fav", s).apply()
+        p(c).edit().putStringSet(ZarkKids.chaveFavoritos(c), s).apply()
         return on
     }
 

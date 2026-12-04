@@ -354,6 +354,66 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         showToast("Channel and group changes undone")
     }
 
+    // ---- ZarkTV Kids (perfil infantil) -------------------------------------------------------
+    /** Regra central do perfil infantil, aplicada em Início, catálogo, busca, favoritos, histórico e reprodução. */
+    private fun kidsPermite(v: VodEntity, showId: String? = null): Boolean =
+        io.github.axon07.channelbox.data.ZarkKids.permite(getApplication(), v, showId, adulto = ZarkPrefs.ADULTO.containsMatchIn(v.category) || ZarkPrefs.ADULTO.containsMatchIn(v.title))
+
+    val kidsAtivo = MutableStateFlow(io.github.axon07.channelbox.data.ZarkKids.ativo(app))
+
+    /** Entra no perfil infantil. Sem senha dos pais ainda: pede para criar antes (sair vai exigir a senha). */
+    fun entrarKids() {
+        val entra = {
+            io.github.axon07.channelbox.data.ZarkKids.setAtivo(getApplication(), true)
+            kidsAtivo.value = true
+            unlockedUntil = 0L
+            repo.vodChanged()
+            classificarAosPoucos()
+            Unit
+        }
+        if (!hasPin) _pinRequest.value = PinRequest("Crie a senha dos pais (4 números)", setup = true, onSuccess = entra) else entra()
+    }
+
+    /** Sair do perfil infantil e trocar a faixa SEMPRE pedem a senha (não vale a liberação temporária). */
+    fun sairKids() {
+        _pinRequest.value = PinRequest("Senha dos pais para sair do perfil infantil", continuar = false) {
+            io.github.axon07.channelbox.data.ZarkKids.setAtivo(getApplication(), false)
+            kidsAtivo.value = false
+            repo.vodChanged()
+        }
+    }
+
+    fun mudarFaixaKids(idade: Int) {
+        _pinRequest.value = PinRequest("Senha dos pais para mudar a faixa etária", continuar = false) {
+            io.github.axon07.channelbox.data.ZarkKids.setFaixa(getApplication(), idade)
+            repo.vodChanged()
+        }
+    }
+
+    /**
+     * Preenche a classificação aos poucos: até 40 títulos por vez (os mais recentes da Início primeiro), uma ficha
+     * por vez com pausa, guardando em cache persistente. Nunca consulta milhares de fichas de uma vez.
+     */
+    private var classificando: kotlinx.coroutines.Job? = null
+    fun classificarAosPoucos() {
+        if (classificando?.isActive == true) return
+        classificando = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val candidatos = (runCatching { repo.vod.allItems(VodKind.MOVIE, 120) }.getOrDefault(emptyList()) +
+                runCatching { repo.vod.allItems(VodKind.SERIES, 120) }.getOrDefault(emptyList()))
+                .filter { io.github.axon07.channelbox.data.ZarkKids.idade(ctx, it.id) == null && !ZarkPrefs.ADULTO.containsMatchIn(it.category) }
+                .take(40)
+            var achou = false
+            for (v in candidatos) {
+                val info = runCatching { zarkFicha(v) }.getOrNull() ?: continue
+                io.github.axon07.channelbox.data.ZarkKids.guardar(ctx, v.id, info.classificacao)
+                if (info.classificacao != null) achou = true
+                kotlinx.coroutines.delay(250)
+            }
+            if (achou) repo.vodChanged()
+        }
+    }
+
     // ---- Parental PIN ---------------------------------------------------------------------
 
     /** Something waiting for the PIN. [setup]: choosing a new PIN (asked twice). */
@@ -388,6 +448,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** After the right PIN, locked things stay open for a while (or until "Lock now"). */
     private var unlockedUntil = 0L
+    private var pinErros = 0
+    private var pinTravadoAte = 0L
 
     val hasPin: Boolean get() = settings.value?.pinHash != null
     val unlocked: Boolean get() = !hasPin || System.currentTimeMillis() < unlockedUntil
@@ -410,7 +472,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             req.onSuccess()
             return true
         }
-        if (hashPin(pin) != settings.value?.pinHash) return false
+        // Limite de tentativas: 5 erros seguidos travam a senha por 5 minutos.
+        if (System.currentTimeMillis() < pinTravadoAte) { showToast("Muitas tentativas. Tente de novo em alguns minutos."); return false }
+        if (hashPin(pin) != settings.value?.pinHash) {
+            if (++pinErros >= 5) { pinErros = 0; pinTravadoAte = System.currentTimeMillis() + 5 * 60_000L; showToast("Senha travada por 5 minutos") }
+            return false
+        }
+        pinErros = 0
         unlockedUntil = System.currentTimeMillis() + UNLOCK_MS
         _pinRequest.value = null
         req.onSuccess()
@@ -1141,7 +1209,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             // Vitrine da tela principal (destaques, Kids, Anime…): adulto nunca aparece, nem liberado.
             if (category == null) !ZarkPrefs.ADULTO.containsMatchIn(it.category) && !ZarkPrefs.ADULTO.containsMatchIn(it.title)
             else !adultoBloq(it.category, it.title)
-        }.take(n)
+        }.filter { kidsPermite(it) }.take(n)
     }
 
     /**
@@ -1202,6 +1270,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             (if (unlocked || browsingOneCategory) shown
             else shown.filter { overrides.value[vodKey(kind, it.category)]?.locked != true })
                 .filter { !adultoBloq(it.category, it.title) }
+                .filter { kidsPermite(it) } // catálogo e busca do perfil infantil
         }
 
     private fun libraryRaw(kind: String, category: String?, query: String): Flow<List<VodEntity>> = library {
@@ -1223,7 +1292,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun vodContinuar(): kotlinx.coroutines.flow.Flow<List<VodEntity>> = vodProgress.map { m ->
         val ids = m.values.filter { it.duration <= 0 || it.position < it.duration * 0.95 }
             .sortedByDescending { it.updated }.map { it.showId ?: it.id }.distinct().take(15)
-        if (ids.isEmpty()) emptyList() else runCatching { repo.vod.byIds(ids) }.getOrDefault(emptyList()).sortedBy { ids.indexOf(it.id) }
+        if (ids.isEmpty()) emptyList() else runCatching { repo.vod.byIds(ids) }.getOrDefault(emptyList()).filter { kidsPermite(it) }.sortedBy { ids.indexOf(it.id) }
     }
 
     /** Episodes of a show; empty list with a message if the provider couldn't be reached. */
@@ -1400,6 +1469,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays a movie or episode; [showId] links an episode to its show for "Continuar assistindo". */
     fun playVod(item: VodEntity, startAt: Long, showId: String? = null) {
+        // Proteção da reprodução (links diretos, histórico, "próximo episódio"…): o perfil infantil não toca o que não pode.
+        if (!kidsPermite(item, showId)) { showToast("Este conteúdo não está liberado no perfil infantil"); return }
         endShift()
         val url = item.url ?: return
         if (playingVod != null && playingVod?.first?.id != item.id) saveVodProgress() // guarda o anterior antes de trocar

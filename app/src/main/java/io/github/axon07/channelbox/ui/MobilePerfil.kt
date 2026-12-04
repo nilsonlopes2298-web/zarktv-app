@@ -198,6 +198,18 @@ fun PerfilCel(
                 Linha(AppIcons.User, "Trocar de conta", null, onOutraConta)
                 Linha(AppIcons.Estrela, "Conteúdo Hot (+18)", if (adultoLiberado) "Liberado" else "Bloqueado", onAdulto)
                 Linha(AppIcons.Calendario, "Controle parental", null, onControleParental)
+                // ZarkTV Kids: entrar é livre; sair e mudar a faixa pedem a senha dos pais.
+                val kids by vm.kidsAtivo.collectAsState()
+                Linha(AppIcons.Shield, "Perfil infantil (ZarkTV Kids)", if (kids) "Ativo" else "Desligado", { if (kids) vm.sairKids() else vm.entrarKids() })
+                if (kids) {
+                    val ctxK = androidx.compose.ui.platform.LocalContext.current
+                    val faixa = io.github.axon07.channelbox.data.ZarkKids.faixa(ctxK)
+                    val nome = io.github.axon07.channelbox.data.ZarkKids.FAIXAS.firstOrNull { it.first == faixa }?.second ?: "Livre"
+                    Linha(AppIcons.Lock, "Faixa etária", nome, {
+                        val prox = io.github.axon07.channelbox.data.ZarkKids.FAIXAS.map { it.first }.let { l -> l[(l.indexOf(faixa) + 1) % l.size] }
+                        vm.mudarFaixaKids(prox)
+                    })
+                }
                 Linha(AppIcons.Play, "Player de filmes", playerFilmes, onPlayerFilmes)
                 Linha(AppIcons.Resolucao, "Configurações", null, onConfiguracoes)
                 Linha(AppIcons.Headset, "Enviar diagnóstico", "para o suporte", onClick = { vm.zarkEnviarDiagnostico(ctxDiag) })
