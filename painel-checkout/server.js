@@ -759,6 +759,8 @@ try { esportes = require('./esportes'); } catch (e) { console.error('Motor espor
 const motorLigado = () => !!esportes && (process.env.MOTOR_ESPORTIVO === '1' || config().motorEsportivo === true);
 const motor = esportes ? esportes.criarMotor({ dadosDir: DADOS }) : null;
 if (motorLigado()) motor.iniciar();
+// Ao parar o serviço (systemctl stop/restart), grava o cache do motor antes de sair.
+for (const sinal of ['SIGTERM', 'SIGINT']) process.once(sinal, () => { try { if (motor) motor.parar(); } finally { process.exit(0); } });
 let cacheJogos = { quando: 0, lista: [] };
 /** Jogos de hoje (mesma fonte e ligas do app), guardados por 5 minutos. */
 async function jogosHoje() {

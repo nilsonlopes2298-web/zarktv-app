@@ -292,3 +292,70 @@ test('cenário 100 aparelhos x 60 min: consultas à fonte caem mais de 95%', asy
   console.log(`    consultas: hoje ${hoje} · com o motor ${fetch.n} · redução ${(reducao * 100).toFixed(2)}%`);
   assert.ok(reducao > 0.95);
 });
+
+// ----------------------------------------------------------------- Etapa 2: segurança do cache
+
+test('arquivo corrompido: guarda uma cópia, usa o backup e não derruba o motor', async () => {
+  const { motor, dir } = novoMotor({ 'bra.1': [evento('a', '2026-12-04T22:00Z')] }, Date.parse('2026-12-04T15:00:00Z'), { semGravar: false });
+  await motor.atualizarLiga('bra.1');
+  motor.gravar();                                   // 1ª gravação
+  await motor.atualizarLiga('bra.1');
+  motor.gravar();                                   // 2ª: a 1ª vira .bak
+  fs.writeFileSync(path.join(dir, 'esportes.json'), '{"jogos": {"a": ');   // desligou no meio da gravação
+  const outro = criarMotor({ dadosDir: dir, fetch: async () => { throw new Error('sem rede'); }, agora: () => Date.parse('2026-12-04T15:01:00Z'), ligas: [{ id: 'bra.1', nome: 'A' }], log: () => {} });
+  assert.strictEqual(outro.jogo('a').casa.nome, 'Time Casa a');                    // veio do backup
+  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('esportes.json.corrompido-')));
+});
+
+test('arquivo de outra versão da estrutura é ignorado (não mistura formatos)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esp-v-'));
+  fs.writeFileSync(path.join(dir, 'esportes.json'), JSON.stringify({ versaoEstrutura: 99, jogos: { x: {} } }));
+  const m = criarMotor({ dadosDir: dir, fetch: async () => ({}), ligas: [{ id: 'bra.1', nome: 'A' }], log: () => {} });
+  assert.strictEqual(m.jogo('x'), null);
+});
+
+test('resposta inválida ou grande demais da fonte é recusada e o último dado bom continua', async () => {
+  const agora = Date.parse('2026-12-04T15:00:00Z');
+  let modo = 'ok';
+  const fetch = async () => {
+    if (modo === 'texto') return { ok: true, json: async () => 'oi' };
+    if (modo === 'events') return { ok: true, json: async () => ({ events: { nao: 'lista' } }) };
+    if (modo === 'grande') return { ok: true, headers: { get: () => String(50 * 1024 * 1024) }, json: async () => ({}) };
+    return { ok: true, json: async () => ({ events: [evento('a', '2026-12-04T22:00Z')] }) };
+  };
+  const m = criarMotor({ dadosDir: fs.mkdtempSync(path.join(os.tmpdir(), 'esp-i-')), fetch, agora: () => agora, ligas: [{ id: 'bra.1', nome: 'A' }], semGravar: true, log: () => {} });
+  await m.atualizarLiga('bra.1');
+  for (modo of ['texto', 'events', 'grande']) await assert.rejects(m.atualizarLiga('bra.1'));
+  assert.strictEqual(m.jogo('a').casa.nome, 'Time Casa a');
+});
+
+test('id estranho vindo da fonte é descartado (proteção da API)', async () => {
+  const ev = evento('../../etc', '2026-12-04T22:00Z');
+  const { motor } = novoMotor({ 'bra.1': [ev, evento('ok1', '2026-12-04T22:00Z')] }, Date.parse('2026-12-04T15:00:00Z'));
+  await motor.atualizarLiga('bra.1');
+  assert.deepStrictEqual(motor.jogosDoDia({}).map((j) => j.id), ['ok1']);
+});
+
+test('disjuntor: depois de 6 falhas seguidas para de consultar por 5 min e volta testando uma liga', async () => {
+  const ligas = Array.from({ length: 8 }, (_, i) => ({ id: 'l' + i, nome: 'L' + i }));
+  const relogio = { t: Date.parse('2026-12-04T15:00:00Z') };
+  const fetch = async () => { fetch.n++; throw new Error('fora do ar'); };
+  fetch.n = 0;
+  const m = criarMotor({ dadosDir: fs.mkdtempSync(path.join(os.tmpdir(), 'esp-d-')), fetch, agora: () => relogio.t, ligas, semGravar: true, log: () => {} });
+  await m.passo(); await m.passo();                 // 4 + 4 = 8 tentativas, abre depois da 6ª
+  const antes = fetch.n;
+  assert.strictEqual(m._disjuntor.aberturas >= 1, true);
+  relogio.t += 2 * MIN; await m.passo();
+  assert.strictEqual(fetch.n, antes);               // aberto: nenhuma consulta
+  relogio.t += 4 * MIN;
+  for (const l of ligas) m._porLiga[l.id].proxima = 0;
+  await m.passo();
+  assert.strictEqual(fetch.n, antes + 1);           // meio-aberto: só uma liga testada
+});
+
+test('trava: um segundo processo vivo na mesma pasta não grava por cima', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esp-t-'));
+  fs.writeFileSync(path.join(dir, 'esportes.trava'), String(process.ppid)); // outro processo vivo
+  const m = criarMotor({ dadosDir: dir, fetch: async () => ({}), ligas: [{ id: 'bra.1', nome: 'A' }], log: () => {} });
+  assert.strictEqual(m.saude().arquivo.gravando, false);
+});

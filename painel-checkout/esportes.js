@@ -95,19 +95,22 @@ const espn = {
     const lg = (raiz && raiz.leagues && raiz.leagues[0]) || {};
     const ligaInfo = { id: liga, nome: lg.name || lg.abbreviation || liga, logo: (lg.logos && lg.logos[0] && lg.logos[0].href) || null };
     const jogos = [];
-    for (const e of (raiz && raiz.events) || []) {
+    const eventos = raiz && Array.isArray(raiz.events) ? raiz.events.slice(0, 1000) : [];
+    if (raiz && raiz.events !== undefined && !Array.isArray(raiz.events)) throw new Error('resposta inválida da fonte (events)');
+    const corta = (v, n = 120) => (typeof v === 'string' ? v.slice(0, n) : v);
+    for (const e of eventos) {
       const comp = (e.competitions || [])[0];
       if (!e.id || !e.date || !comp) continue;
       const tipo = (e.status && e.status.type) || (comp.status && comp.status.type) || {};
       const lado = (h) => (comp.competitors || []).find((c) => c.homeAway === h);
       const time = (c) => c && c.team ? {
-        id: String(c.team.id || ''), nome: c.team.shortDisplayName || c.team.displayName || '?',
+        id: String(c.team.id || '').slice(0, 20), nome: corta(c.team.shortDisplayName || c.team.displayName || '?', 60),
         abrev: c.team.abbreviation || '', logo: c.team.logo || (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || null,
         placar: c.score === undefined || c.score === null || tipo.state === 'pre' ? null : String(c.score),
       } : null;
       const casa = time(lado('home')), fora = time(lado('away'));
       const inicio = Date.parse(e.date);
-      if (!casa || !fora || Number.isNaN(inicio)) continue;
+      if (!casa || !fora || Number.isNaN(inicio) || !/^[A-Za-z0-9_-]{1,40}$/.test(String(e.id))) continue;
       const st = e.status || comp.status || {};
       jogos.push({
         id: String(e.id),
@@ -196,12 +199,45 @@ function criarMotor(opcoes = {}) {
   const timeoutMs = opcoes.timeoutMs || 10_000;
   const log = opcoes.log || ((...a) => console.log('[esportes]', ...a));
 
-  // Estado (persistido)
-  let estado = { jogos: {}, detalhes: {}, ligas: {}, salvoEm: null };
-  try {
-    const lido = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
-    if (lido && typeof lido === 'object') estado = { ...estado, ...lido };
-  } catch { /* primeira vez */ }
+  const VERSAO_ESTRUTURA = 1;
+  const LIMITE_ARQUIVO = opcoes.limiteArquivo || 20 * 1024 * 1024; // 20 MB
+  const LIMITE_RESPOSTA = opcoes.limiteResposta || 8 * 1024 * 1024; // resposta da fonte acima disso é recusada
+  const vazio = () => ({ versaoEstrutura: VERSAO_ESTRUTURA, jogos: {}, detalhes: {}, ligas: {}, salvoEm: null });
+
+  // ---- trava: um só processo grava nesta pasta (homologação e produção usam pastas diferentes) ----
+  let podeGravar = !opcoes.semGravar;
+  const arqTrava = path.join(dir, 'esportes.trava');
+  if (podeGravar) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      let dono = null;
+      try { dono = Number(fs.readFileSync(arqTrava, 'utf8')); } catch { /* sem trava */ }
+      const vivo = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+      if (dono && dono !== process.pid && vivo(dono)) {
+        podeGravar = false;
+        log(`outro processo (pid ${dono}) já grava em ${dir}: este fica só com o cache na memória`);
+      } else fs.writeFileSync(arqTrava, String(process.pid));
+    } catch (e) { log('trava não criada:', e.message); }
+  }
+
+  /** Lê o arquivo; se estiver corrompido, guarda uma cópia, tenta o backup e, em último caso, começa vazio. */
+  function carregar() {
+    const tentar = (arq) => {
+      const txt = fs.readFileSync(arq, 'utf8');
+      const lido = JSON.parse(txt);
+      if (!lido || typeof lido !== 'object' || typeof lido.jogos !== 'object') throw new Error('estrutura inválida');
+      if (lido.versaoEstrutura !== VERSAO_ESTRUTURA) throw new Error('versão da estrutura ' + lido.versaoEstrutura + ' (esperada ' + VERSAO_ESTRUTURA + ')');
+      return { ...vazio(), ...lido };
+    };
+    if (!fs.existsSync(arquivo)) return vazio();
+    try { return tentar(arquivo); } catch (e) {
+      log('cache ilegível (' + e.message + '): guardando cópia e tentando o backup');
+      try { fs.renameSync(arquivo, arquivo + '.corrompido-' + Date.now()); } catch { /* segue */ }
+      try { return tentar(arquivo + '.bak'); } catch { return vazio(); }
+    }
+  }
+  let estado = carregar();
+  const motivoCarga = Object.keys(estado.jogos).length ? 'cache' : 'vazio';
 
   // Métricas (memória)
   const m = { externas: 0, externasErro: 0, externasPorHora: [], cacheHit: 0, cacheMiss: 0, dedup: 0, servidas: 0, n304: 0, iniciadoEm: new Date(agora()).toISOString() };
@@ -220,7 +256,25 @@ function criarMotor(opcoes = {}) {
       try {
         const r = await buscar(url, { signal: ctl.signal, headers: { 'User-Agent': 'ZarkTV-SportsEngine/1.0', Accept: 'application/json' } });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return await r.json();
+        const tam = Number(r.headers && r.headers.get ? r.headers.get('content-length') : 0);
+        if (tam > LIMITE_RESPOSTA) throw new Error('resposta grande demais (' + tam + ' bytes)');
+        let dados;
+        if (r.body && r.body.getReader) {
+          // Lê aos pedaços e para se passar do limite (protege a memória da VPS).
+          const leitor = r.body.getReader();
+          const partes = [];
+          let total = 0;
+          for (;;) {
+            const { done, value } = await leitor.read();
+            if (done) break;
+            total += value.length;
+            if (total > LIMITE_RESPOSTA) { await leitor.cancel(); throw new Error('resposta grande demais'); }
+            partes.push(value);
+          }
+          dados = JSON.parse(Buffer.concat(partes.map((p) => Buffer.from(p))).toString('utf8'));
+        } else dados = await r.json();
+        if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error('resposta inválida da fonte');
+        return dados;
       } catch (e) {
         m.externasErro++;
         throw e.name === 'AbortError' ? new Error('não respondeu em ' + timeoutMs / 1000 + ' s') : e;
@@ -244,18 +298,33 @@ function criarMotor(opcoes = {}) {
     timerGravar = setTimeout(gravar, 10_000);
     if (timerGravar.unref) timerGravar.unref();
   }
+  let bytesArquivo = 0;
   function gravar() {
     timerGravar = null;
-    if (!sujo) return;
+    if (!sujo || !podeGravar) return;
     sujo = false;
     try {
       fs.mkdirSync(dir, { recursive: true });
+      estado.versaoEstrutura = VERSAO_ESTRUTURA;
       estado.salvoEm = new Date(agora()).toISOString();
       for (const l of ligas) estado.ligas[l.id] = { ultimoOk: porLiga[l.id].ultimoOk };
+      let txt = JSON.stringify(estado);
+      // Limite de tamanho: passou, descarta os detalhes mais antigos (a lista de jogos fica).
+      if (txt.length > LIMITE_ARQUIVO) {
+        const ids = Object.keys(estado.detalhes);
+        for (const id of ids.slice(0, Math.ceil(ids.length / 2))) delete estado.detalhes[id];
+        txt = JSON.stringify(estado);
+        log('cache passou do limite: detalhes antigos descartados');
+      }
+      // Gravação atômica: arquivo temporário + fsync + rename. O anterior vira .bak (recuperação).
       const tmp = arquivo + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(estado), { mode: 0o600 });
+      const fd = fs.openSync(tmp, 'w', 0o600);
+      try { fs.writeSync(fd, txt); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      if (fs.existsSync(arquivo)) { try { fs.copyFileSync(arquivo, arquivo + '.bak'); } catch { /* segue */ } }
       fs.renameSync(tmp, arquivo);
+      bytesArquivo = txt.length;
     } catch (e) {
+      sujo = true;
       log('não gravou o cache:', e.message);
     }
   }
@@ -317,6 +386,11 @@ function criarMotor(opcoes = {}) {
     }
   }
 
+  // ---- disjuntor (circuit breaker): fonte caiu de vez → para de bater nela por um tempo ----
+  // 6 falhas seguidas (em qualquer liga) abrem o disjuntor por 5 min; depois testa UMA liga (meio-aberto).
+  const disjuntor = { falhasSeguidas: 0, abertoAte: 0, aberturas: 0 };
+  const disjuntorAberto = () => agora() < disjuntor.abertoAte;
+
   let rodando = false;
   /** Um passo do agendador: consulta as ligas cujo prazo venceu (no máximo 4 por vez). */
   async function passo() {
@@ -324,14 +398,23 @@ function criarMotor(opcoes = {}) {
     rodando = true;
     try {
       const t = agora();
-      const vencidas = ligas.filter((l) => porLiga[l.id].proxima <= t).slice(0, 4);
+      if (disjuntorAberto()) return;
+      const meioAberto = disjuntor.aberturas > 0 && disjuntor.falhasSeguidas >= 6;
+      const vencidas = ligas.filter((l) => porLiga[l.id].proxima <= t).slice(0, meioAberto ? 1 : 4);
       await Promise.all(vencidas.map(async (l) => {
         const st = porLiga[l.id];
         try {
           await atualizarLiga(l.id);
+          disjuntor.falhasSeguidas = 0;
           st.intervalo = st.intervaloNormal = intervaloDaLiga(l.id);
           st.proxima = agora() + st.intervalo;
         } catch {
+          disjuntor.falhasSeguidas++;
+          if (disjuntor.falhasSeguidas >= 6) {
+            disjuntor.abertoAte = agora() + 5 * 60_000;
+            disjuntor.aberturas++;
+            log('fonte falhando: disjuntor aberto por 5 min');
+          }
           // Backoff exponencial: 1, 2, 4, 8… min, até maxBackoff. Os dados antigos continuam servidos.
           const espera = Math.min(iv.maxBackoff, 60_000 * 2 ** Math.min(st.falhas - 1, 6));
           st.intervalo = espera;
@@ -359,6 +442,7 @@ function criarMotor(opcoes = {}) {
     if (timer) clearInterval(timer);
     timer = null;
     gravar();
+    if (podeGravar) { try { fs.unlinkSync(arqTrava); } catch { /* segue */ } }
   }
 
   // ---- leitura ----
@@ -432,6 +516,9 @@ function criarMotor(opcoes = {}) {
       provedor: { id: provedor.id, nome: provedor.nome },
       iniciadoEm: m.iniciadoEm,
       jogosEmCache: Object.keys(estado.jogos).length,
+      arquivo: { bytes: bytesArquivo, limite: LIMITE_ARQUIVO, gravando: podeGravar, carregadoDe: motivoCarga },
+      disjuntor: { aberto: disjuntorAberto(), aberturas: disjuntor.aberturas, falhasSeguidas: disjuntor.falhasSeguidas },
+      memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
       detalhesEmCache: Object.keys(estado.detalhes).length,
       consultasExternas: { total: m.externas, erros: m.externasErro, ultimaHora: m.externasPorHora.filter((x) => x > t - 3600_000).length, deduplicadas: m.dedup },
       cache: { hits: m.cacheHit, misses: m.cacheMiss },
@@ -445,6 +532,7 @@ function criarMotor(opcoes = {}) {
 
   return {
     versao: () => versao,
+    _disjuntor: disjuntor,
     iniciar, parar, passo, atualizarLiga, jogosDoDia, calendario, detalhes, saude, gravar,
     jogo: (id) => estado.jogos[id] || null,
     ligas: () => ligas.map((l) => ({ id: l.id, nome: l.nome, peso: l.peso, logo: (Object.values(estado.jogos).find((j) => j.liga.id === l.id) || { liga: {} }).liga.logo || null })),
