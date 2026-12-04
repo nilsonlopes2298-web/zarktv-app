@@ -17,6 +17,9 @@ import java.net.URLEncoder
 /** Minimal Xtream Codes "player_api.php" client for live TV. */
 class XtreamClient(private val http: OkHttpClient) {
 
+    /** O servidor respondeu e recusou a conta (senha errada, vencida, bloqueada): trocar DNS não resolve. */
+    class ContaRecusada(msg: String) : IOException(msg)
+
     data class Login(val server: String, val user: String, val pass: String) {
         companion object {
             /**
@@ -100,13 +103,14 @@ class XtreamClient(private val http: OkHttpClient) {
 
     suspend fun load(login: Login): ParsedPlaylist {
         val auth = getJson(login.api()) as? JsonObject
-            ?: throw IOException("Login failed – check the server, username and password")
+            ?: throw IOException("o servidor não respondeu ao login")
         val userInfo = auth["user_info"] as? JsonObject
-        if (userInfo == null || userInfo.str("auth") == "0") {
-            throw IOException("Login failed – check the server, username and password")
+            ?: throw IOException("o servidor não respondeu ao login")
+        if (userInfo.str("auth") == "0") {
+            throw ContaRecusada("usuário ou senha não aceitos pelo servidor")
         }
         userInfo.str("status")?.let { status ->
-            if (!status.equals("Active", ignoreCase = true)) throw IOException("Situação da conta: $status")
+            if (!status.equals("Active", ignoreCase = true)) throw ContaRecusada("situação da conta no servidor: $status")
         }
         // Archive times are given in the server's own time zone.
         val serverZone = (auth["server_info"] as? JsonObject)?.str("timezone")?.takeIf { it.isNotBlank() }

@@ -218,6 +218,81 @@ class TvRepository(
         }
     }
 
+    /**
+     * ZarkTV: outros DNS do mesmo servidor (pelo nome do servidor, vindos do config.json do painel).
+     * Ligado em App.kt; vazio = só o DNS salvo.
+     */
+    @Volatile var dnsDoServidor: (String) -> List<String> = { emptyList() }
+
+    /**
+     * ZarkTV: baixa a lista Xtream pelo DNS salvo. Se ele não entregar a lista (fora do ar, lista vazia,
+     * bloqueio), tenta os outros DNS do mesmo servidor e, nos que responderam, outras identificações.
+     * O DNS que funcionar fica salvo. Se nada funcionar, o erro diz claramente o que houve.
+     */
+    private suspend fun xtreamComReserva(p: Playlist): Triple<XtreamClient.Login, XtreamClient, ParsedPlaylist> {
+        val atual = XtreamClient.Login(p.xtServer, p.xtUser, p.xtPass).base
+        val outros = runCatching { dnsDoServidor(p.name) }.getOrDefault(emptyList())
+            .filter { it.isNotBlank() }.map { XtreamClient.Login(it, p.xtUser, p.xtPass).base }
+        val dnsLista = (listOf(atual) + outros).distinct()
+        val responderam = LinkedHashSet<String>()
+        var motivo: String? = null
+        var vazia: Triple<XtreamClient.Login, XtreamClient, ParsedPlaylist>? = null
+
+        suspend fun tentar(dns: String, ua: String?): Triple<XtreamClient.Login, XtreamClient, ParsedPlaylist>? {
+            val cliente = XtreamClient(
+                if (ua == null) http
+                else http.newBuilder().addInterceptor { ch -> ch.proceed(ch.request().newBuilder().header("User-Agent", ua).build()) }.build()
+            )
+            val login = XtreamClient.Login(dns, p.xtUser, p.xtPass)
+            return try {
+                val lista = cliente.load(login)
+                responderam += dns
+                if (lista.channels.isEmpty()) {
+                    if (vazia == null) vazia = Triple(login, cliente, lista)
+                    motivo = "o servidor mandou a lista vazia"
+                    null
+                } else Triple(login, cliente, lista)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: XtreamClient.ContaRecusada) {
+                throw e // usuário/senha ou conta com problema: trocar DNS não resolve
+            } catch (e: Exception) {
+                val semConexao = e is java.net.UnknownHostException || e is java.net.ConnectException ||
+                    e is java.net.SocketTimeoutException || e is java.net.NoRouteToHostException ||
+                    e is javax.net.ssl.SSLException
+                if (!semConexao) responderam += dns
+                motivo = if (semConexao) "o endereço do servidor não respondeu" else (e.message ?: e.javaClass.simpleName)
+                null
+            }
+        }
+
+        suspend fun pronto(r: Triple<XtreamClient.Login, XtreamClient, ParsedPlaylist>): Triple<XtreamClient.Login, XtreamClient, ParsedPlaylist> {
+            // Funcionou por outro DNS: ele passa a ser o salvo (vale para os vídeos e para a próxima vez).
+            if (r.first.base != atual) runCatching { settings.savePlaylist(p.copy(xtServer = r.first.base)) }
+            return r
+        }
+        // 1) Todos os DNS com a identificação padrão do app.
+        dnsLista.forEachIndexed { i, dns ->
+            if (i > 0) _state.value = RefreshState.Running("Tentando outro endereço do servidor ${p.displayName}…")
+            tentar(dns, null)?.let { return pronto(it) }
+        }
+        // 2) Nos DNS que responderam mas não entregaram a lista: outras identificações.
+        for (ua in IDENTIDADES_RESERVA) for (dns in responderam.toList()) {
+            _state.value = RefreshState.Running("Tentando outro jeito de conectar em ${p.displayName}…")
+            tentar(dns, ua)?.let { return pronto(it) }
+        }
+        vazia?.let { return pronto(it) }
+        // Conta aberta em outro aparelho (servidores como o Five não liberam duas telas): diz isso claramente.
+        val sit = runCatching { XtreamClient(http).situacao(XtreamClient.Login(atual, p.xtUser, p.xtPass)) }.getOrNull()
+        val ativas = sit?.ativas
+        val maximo = sit?.maximo
+        if (ativas != null && maximo != null && maximo > 0 && ativas >= maximo) {
+            throw IOException("A conta está em uso em outro aparelho ($ativas de $maximo telas). Feche o outro aparelho e tente de novo.")
+        }
+        val qtd = if (dnsLista.size == 1) "1 endereço" else "${dnsLista.size} endereços"
+        throw IOException("Não foi possível carregar o conteúdo do servidor ${p.displayName} (tentamos $qtd): ${motivo ?: "sem resposta"}")
+    }
+
     /** Reloads every enabled playlist and the TV guide. Returns true when at least one playlist loaded. */
     /**
      * Reloads every playlist, then the guide. [onChannels] runs as soon as the channels (and movies &
@@ -295,14 +370,14 @@ class TvRepository(
                             }
                         }
                     } else if (p.type == SourceType.XTREAM) {
-                        val login = XtreamClient.Login(p.xtServer, p.xtUser, p.xtPass)
-                        val playlist = XtreamClient(http).load(login)
+                        // ZarkTV: se o DNS salvo não entregar a lista, tenta os outros DNS do mesmo servidor.
+                        val (login, cliente, playlist) = xtreamComReserva(p)
                         playlist.channels.forEach { lineup.add(p.id, it) }
                         live = playlist.channels.size
                         guides = playlist.epgUrls
                         if (p.includeVod && providerVod) {
                             _state.value = RefreshState.Running("Carregando filmes e séries de ${p.displayName}…")
-                            XtreamClient(http).loadVod(login, p.id, writer) { n ->
+                            cliente.loadVod(login, p.id, writer) { n ->
                                 _state.value = RefreshState.Running("Carregando filmes e séries de ${p.displayName}… $n")
                             }
                         }
@@ -435,8 +510,8 @@ class TvRepository(
             compact() // only does work when a much smaller list replaced a big one
             _state.value = if (failures.isEmpty()) RefreshState.Done(entities.size, programmes)
             else RefreshState.Failed(
-                "Couldn't load " + failures.joinToString("; ") +
-                    if (kept.isNotEmpty()) " – showing its channels from last time" else ""
+                "Não carregou: " + failures.joinToString("; ") +
+                    if (kept.isNotEmpty()) " – mostrando os canais da última vez" else ""
             )
             true
         } catch (e: CancellationException) {
@@ -709,3 +784,6 @@ class TvRepository(
         fun normalizeName(name: String): String = EpgMatcher.normalizeName(name)
     }
 }
+
+/** Identificações extras testadas quando o servidor responde mas não entrega a lista (iguais às do login). */
+private val IDENTIDADES_RESERVA = listOf("okhttp/4.12.0", "VLC/3.0.20 LibVLC/3.0.20", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")

@@ -2279,6 +2279,12 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 LaunchedEffect(Unit) { ZarkLayout.atualizar(zarkCtx); ZarkPlayTema.carregar(zarkCtx); ModoSimples.carregar(zarkCtx) }
                 val extrasPainel = remember(conta) { io.github.axon07.channelbox.data.ZarkPainel.extras(zarkCtx) }
                 if (mode == Mode.HOME && allChannels.isEmpty() && refreshState is RefreshState.Running) ZarkCarregando(refreshState)
+                // ZarkTV: entrou mas o conteúdo não carregou (todos os DNS tentados): mostra o motivo, não uma tela vazia.
+                else if (mode == Mode.HOME && allChannels.isEmpty() && refreshState is RefreshState.Failed) ZarkErroConteudo(
+                    motivo = refreshState.message,
+                    onTentar = { vm.refreshNow() },
+                    onOutraConta = sairDaConta,
+                )
                 // ZarkTV: Modo simples (só TV): canais em blocos grandes, sem menu. Adulto nunca aparece aqui.
                 else if (mode == Mode.HOME && ModoSimples.ativo.value && !io.github.axon07.channelbox.system.Aparelho.soCelular) InicioSimples(
                     canais = remember(allChannels) {

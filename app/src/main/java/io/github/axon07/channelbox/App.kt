@@ -102,6 +102,11 @@ class AppContainer(context: Context, val settings: SettingsStore, val startupNet
     val database = AppDatabase.create(context)
     val http = createHttpClient(startupNetwork)
     val repository = TvRepository(database, settings, http).also {
+        // ZarkTV: DNS de reserva de cada servidor (config.json do painel) para quando o salvo não carregar.
+        it.dnsDoServidor = { nome ->
+            io.github.axon07.channelbox.data.ZarkConfig.cached(context)
+                .firstOrNull { s -> s.name.equals(nome.trim(), ignoreCase = true) }?.dns.orEmpty()
+        }
         // Stalker channels, movies and episodes get a fresh portal link when they're played.
         io.github.axon07.channelbox.data.StreamResolver.stalker = it.stalker
     }

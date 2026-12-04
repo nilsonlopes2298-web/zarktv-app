@@ -578,6 +578,35 @@ private fun BotaoIconeTexto(texto: String, icone: androidx.compose.ui.graphics.v
     }
 }
 
+/**
+ * ZarkTV: entrou na conta mas o conteúdo não carregou (o app já tentou todos os DNS do servidor).
+ * Mostra o motivo claro e o que fazer, em vez de uma tela inicial vazia.
+ */
+@Composable
+fun ZarkErroConteudo(motivo: String, onTentar: () -> Unit, onOutraConta: () -> Unit) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+    ZarkFundo {
+        Column(
+            Modifier.widthIn(max = 560.dp).padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ZarkMarca(30)
+            Text("Não foi possível carregar o conteúdo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(motivo, color = Color(0xCCFFFFFF), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.focusRequester(foco)) { BotaoEntrar("Tentar de novo", true, 52, onTentar) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BotaoIconeTexto("Entrar com outra conta", AppIcons.User, Modifier.weight(1f).height(46.dp), onOutraConta)
+                BotaoIconeTexto("Suporte", AppIcons.Headset, Modifier.weight(1f).height(46.dp)) {
+                    runCatching { uri.openUri(ZarkConfig.WHATSAPP) }
+                }
+            }
+        }
+    }
+}
+
 /** Tela "Carregando conteúdo": Canais, Filmes e Séries, Guia — como no app antigo, com a marca ZarkTV. */
 @Composable
 fun ZarkCarregando(refreshState: RefreshState) {

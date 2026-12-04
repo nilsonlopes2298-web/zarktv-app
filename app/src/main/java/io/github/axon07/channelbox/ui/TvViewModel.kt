@@ -1553,7 +1553,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             repo.state.collect { st ->
                 if (st is RefreshState.Running) wasRunning = true
                 if (st is RefreshState.Failed && wasRunning && allChannels.value.isNotEmpty()) {
-                    showToast("Couldn't reload the playlist – showing the channels from last time (details in Settings → Playlist & guide)")
+                    showToast("Não deu para atualizar o conteúdo agora – mostrando a lista da última vez")
                 }
                 if (st !is RefreshState.Running) wasRunning = false
             }
