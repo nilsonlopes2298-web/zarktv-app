@@ -33,6 +33,21 @@ jobs:
         run: |
           /usr/bin/time -v ./gradlew --no-daemon assembleMobileRelease assembleTvRelease assembleZarkplayRelease 2> tempo.txt || { tail -40 tempo.txt; exit 1; }
           grep -E "Maximum resident set size|Elapsed" tempo.txt
+      # Compara o tamanho de cada APK Release (homologação) com o equivalente oficial publicado na versão "latest".
+      - name: Comparar tamanho dos APKs (oficial x homologação)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          oficial=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/tags/latest")
+          tam(){ echo "$oficial" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next((a['size'] for a in d.get('assets',[]) if a['name']=='$1'),0))"; }
+          { echo "### Tamanho dos APKs (commit ${GITHUB_SHA::7})"; echo; echo "| App | Oficial (latest) | Homologação (Release) | Diferença |"; echo "|---|---|---|---|"
+            for par in "mobile:zarktv-mobile.apk" "tv:zarktv-tv.apk" "zarkplay:zarkplay.apk"; do
+              sab=${par%%:*}; nome=${par#*:}; o=$(tam "$nome"); h=$(find app/build/outputs/apk/$sab/release -name '*.apk' -exec stat -c %s {} \; | head -1)
+              d=$(python3 -c "o=$o;h=${h:-0};print(f'{(h-o)/o*100:+.1f}%' if o and h else 'n/d')")
+              echo "| $sab | $o | ${h:-n/d} | $d |"
+            done; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Conteúdo do APK que mais pesa (para justificar crescimento): bibliotecas nativas por arquitetura e recursos.
+          a=$(find app/build/outputs/apk/mobile/release -name '*.apk' | head -1); [ -n "$a" ] && unzip -l "$a" | awk '{print $1, $4}' | sort -rn | head -15 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: apks-homologacao
