@@ -156,7 +156,7 @@ fun TvApp(vm: TvViewModel) {
                 // e a abertura não pode voltar por cima do vídeo.
                 var abertura by remember { mutableStateOf(!ZarkAnimacao.jaMostrou) }
                 if (!celular && abertura) LaunchedEffect(Unit) {
-                    delay(1600)
+                    delay(1400)
                     abertura = false
                     ZarkAnimacao.jaMostrou = true
                 }

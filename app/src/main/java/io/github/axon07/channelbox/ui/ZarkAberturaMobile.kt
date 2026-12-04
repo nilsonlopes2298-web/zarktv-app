@@ -51,14 +51,14 @@ import kotlin.random.Random
 object ZarkAnimacao {
     /** Liga ou desliga a abertura animada inteira (desligada = abertura antiga, simples). */
     var aberturaAtiva = true
-    /** Duração total da abertura, em milissegundos (até 2,8 s). */
-    var duracaoMs = 2800
+    /** Duração total da abertura, em milissegundos (no máximo 1,5 s: não faz o cliente esperar). */
+    var duracaoMs = 1400
     /** Velocidade: 1 = normal, 1.5 = mais rápida, 0.8 = mais lenta. */
     var velocidade = 1f
     /** Intensidade do reflexo que passa pelo símbolo (0 = sem reflexo, 1 = forte). */
     var intensidadeBrilho = 0.55f
     /** Cor principal dos efeitos (vermelho ZarkTV). */
-    var corEfeito = Color(0xFFE50914)
+    var corEfeito = ZarkCores.Vermelho
     /** Cor do vermelho luminoso (contorno e raios). */
     var corBrilho = Color(0xFFFF3347)
     /** Quantidade de pontinhos de luz na abertura e no login. */
@@ -69,7 +69,7 @@ object ZarkAnimacao {
     var efeitoEletrico = true
     /** Nome mostrado na abertura: primeira parte branca, segunda parte vermelha. */
     var nomeParte1 = "Zark"
-    var nomeParte2 = "Play"
+    var nomeParte2 = if (io.github.axon07.channelbox.BuildConfig.FLAVOR == "zarkplay") "Play" else "TV"
     /** Frase de apresentação. */
     var frase = "Seu entretenimento começa aqui."
     /** Para depois: true = a TV/TV Box também abre com esta animação (hoje só o celular). */
@@ -127,54 +127,63 @@ fun ZarkAberturaAnimada(onFim: () -> Unit) {
     val semMov = remember { ZarkAnimacao.semMovimento(ctx) }
     val leve = ZarkAnimacao.leve
     val total = remember {
-        val base = if (leve) minOf(ZarkAnimacao.duracaoMs, 2000) else ZarkAnimacao.duracaoMs
-        // Na TV/TV box a abertura é mais curta (1,8 s): dá tempo de logar e carregar por trás sem fazer esperar.
-        (base / ZarkAnimacao.velocidade.coerceIn(0.5f, 3f)).toInt().coerceIn(600, if (ehTv(ctx)) 1800 else 2800)
+        val base = if (leve) minOf(ZarkAnimacao.duracaoMs, 1100) else ZarkAnimacao.duracaoMs
+        (base / ZarkAnimacao.velocidade.coerceIn(0.5f, 3f)).toInt().coerceIn(600, 1500)
     }
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (semMov) { t.snapTo(0.8f); delay(600); onFim(); return@LaunchedEffect }
+        if (semMov) { t.snapTo(0.8f); delay(500); onFim(); return@LaunchedEffect }
         t.animateTo(1f, tween(total, easing = LinearEasing))
         onFim()
     }
-    val pontos = remember {
-        val n = if (leve) ZarkAnimacao.particulas / 3 else ZarkAnimacao.particulas
-        List(n) { floatArrayOf(Random.nextFloat(), Random.nextFloat(), 1f + Random.nextFloat() * 2.5f, Random.nextFloat() * 0.18f) }
-    }
-    fun fase(a: Float, b: Float) = suave.transform(((t.value - a) / (b - a)).coerceIn(0f, 1f))
+    AberturaQuadro(t.value, leve)
+}
 
-    val saida = fase(0.875f, 1f)
+/**
+ * Um quadro da abertura no instante [t] (0 a 1). Sem estado: a animação só avança o [t], e as capturas automáticas
+ * desenham os quadros principais com este mesmo código.
+ *  0,00–0,35  feixe vermelho atravessa a tela (horizontal, do centro para as bordas)
+ *  0,08–0,40  contorno do triângulo desenhado
+ *  0,32–0,50  triângulo preenche de vermelho; o "Z" aparece
+ *  0,46–0,64  reflexo de luz passa pelo símbolo
+ *  0,52–0,70  nome; 0,62–0,78 frase
+ *  0,86–1,00  sai com leve aproximação e transparência, mostrando a tela que já carregou por baixo
+ */
+@Composable
+internal fun AberturaQuadro(t: Float, leve: Boolean) {
+    fun fase(a: Float, b: Float) = suave.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
+    val saida = fase(0.86f, 1f)
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { val z = 1f + 0.03f * fase(0.45f, 0.87f) + 0.08f * saida; alpha = 1f - saida; scaleX = z; scaleY = z }
+            .graphicsLayer { val z = 1f + 0.03f * fase(0.45f, 0.86f) + 0.06f * saida; alpha = 1f - saida; scaleX = z; scaleY = z }
             .background(ZarkAnimacao.fundo)
             .pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
+        // Feixe vermelho: uma faixa de luz horizontal na altura do símbolo, que abre do centro e depois se apaga.
         Canvas(Modifier.fillMaxSize()) {
-            val abre = fase(0.40f, 0.62f)
-            val apaga = 1f - fase(0.70f, 0.88f)
-            if (!leve && abre > 0f && apaga > 0f) {
+            val abre = fase(0.0f, 0.30f)
+            val apaga = 1f - fase(0.40f, 0.70f)
+            if (abre > 0f && apaga > 0f) {
+                val cy = size.height / 2f - 34.dp.toPx()
+                val meia = size.width / 2f * abre
                 val cx = size.width / 2f
-                for (k in -3..3) {
-                    val dist = kotlin.math.abs(k) / 3f
-                    val x = cx + k * size.width * 0.07f * abre
-                    val larg = size.width * (0.006f + 0.014f * (1f - dist))
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Transparent, ZarkAnimacao.corEfeito.copy(alpha = 0.38f * apaga * (1f - dist * 0.7f)), Color.Transparent)),
-                        topLeft = Offset(x - larg / 2f, 0f), size = androidx.compose.ui.geometry.Size(larg, size.height),
-                    )
-                }
-            }
-            pontos.forEach { (x, y, r, atraso) ->
-                val a = fase(atraso, atraso + 0.3f)
-                val alfa = if (a < 1f) a * 0.8f else 0.8f - 0.6f * fase(atraso + 0.3f, 0.6f)
-                drawCircle(if ((x * 10).toInt() % 3 == 0) ZarkAnimacao.corBrilho else Color.White, r * density / 2f, Offset(x * size.width, y * size.height), alpha = alfa)
+                val alto = (if (leve) 2.dp else 3.dp).toPx()
+                // halo largo e suave
+                if (!leve) drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, ZarkAnimacao.corEfeito.copy(alpha = 0.22f * apaga), Color.Transparent), startY = cy - 70.dp.toPx(), endY = cy + 70.dp.toPx()),
+                    topLeft = Offset(cx - meia, cy - 70.dp.toPx()), size = androidx.compose.ui.geometry.Size(meia * 2, 140.dp.toPx()),
+                )
+                // linha do feixe: forte no centro, sumindo nas pontas
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, ZarkAnimacao.corBrilho.copy(alpha = apaga), Color.White.copy(alpha = apaga), ZarkAnimacao.corBrilho.copy(alpha = apaga), Color.Transparent), startX = cx - meia, endX = cx + meia),
+                    topLeft = Offset(cx - meia, cy - alto / 2), size = androidx.compose.ui.geometry.Size(meia * 2, alto),
+                )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val zoom = 0.9f + 0.1f * fase(0.07f, 0.57f)
+            val zoom = 0.9f + 0.1f * fase(0.08f, 0.55f)
             Canvas(Modifier.size(110.dp).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
                 val esc = size.minDimension / 120f
                 val tri = caminhoPlay(esc, 0f, 0f)
@@ -182,16 +191,16 @@ fun ZarkAberturaAnimada(onFim: () -> Unit) {
                 val mTri = PathMeasure().apply { setPath(tri, false) }
                 val mZ = PathMeasure().apply { setPath(z, false) }
                 // 1) contorno sendo desenhado (traçado vetorial)
-                val pTri = Path().also { mTri.getSegment(0f, mTri.length * fase(0.07f, 0.39f), it, true) }
+                val pTri = Path().also { mTri.getSegment(0f, mTri.length * fase(0.08f, 0.40f), it, true) }
                 drawPath(pTri, ZarkAnimacao.corBrilho, style = Stroke(2.5f * esc, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 // 2) preenchimento com a cor original
-                val enche = fase(0.37f, 0.52f)
+                val enche = fase(0.32f, 0.50f)
                 if (enche > 0f) drawPath(tri, ZarkAnimacao.corEfeito, alpha = enche)
                 // 3) "Z" branco
-                val pZ = Path().also { mZ.getSegment(0f, mZ.length * fase(0.21f, 0.43f), it, true) }
+                val pZ = Path().also { mZ.getSegment(0f, mZ.length * fase(0.30f, 0.48f), it, true) }
                 drawPath(pZ, Color.White, style = Stroke(7f * esc, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 // 4) reflexo de luz percorrendo o símbolo
-                val r = fase(0.48f, 0.68f)
+                val r = fase(0.46f, 0.64f)
                 if (!leve && ZarkAnimacao.intensidadeBrilho > 0f && r > 0f && r < 1f) {
                     val x = -40f * esc + r * 200f * esc
                     clipPath(tri) {
@@ -205,13 +214,13 @@ fun ZarkAberturaAnimada(onFim: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            val nome = fase(0.55f, 0.71f)
+            val nome = fase(0.52f, 0.70f)
             Row(Modifier.graphicsLayer { alpha = nome; translationY = (1f - nome) * 8.dp.toPx() }) {
-                Text(ZarkAnimacao.nomeParte1, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 5f * (1f - nome)).sp)
-                Text(ZarkAnimacao.nomeParte2, color = ZarkAnimacao.corEfeito, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 5f * (1f - nome)).sp)
+                Text(ZarkAnimacao.nomeParte1, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 4f * (1f - nome)).sp)
+                Text(ZarkAnimacao.nomeParte2, color = ZarkAnimacao.corEfeito, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 4f * (1f - nome)).sp)
             }
             Spacer(Modifier.height(8.dp))
-            val frase = fase(0.64f, 0.79f)
+            val frase = fase(0.62f, 0.78f)
             Text(ZarkAnimacao.frase, color = ZarkAnimacao.cinza, fontSize = 13.sp, modifier = Modifier.graphicsLayer { alpha = frase })
         }
     }

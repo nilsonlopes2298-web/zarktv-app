@@ -199,6 +199,22 @@ abstract class CapturasBase(private val sufixo: String) {
         regra.setContent { PartidaCelular(jogos[5], comCanal = false, aba = 1) }
         salvar("10-partida-depois")
     }
+
+    // ---- Abertura (1,4 s): quadros principais desenhados pelo mesmo código da animação ----
+    @Test fun c11_abertura_feixe() { regra.setContent { AberturaQuadro(0.18f, false) }; salvar("11-abertura-1-feixe") }
+    @Test fun c12_abertura_contorno() { regra.setContent { AberturaQuadro(0.36f, false) }; salvar("12-abertura-2-contorno") }
+    @Test fun c13_abertura_reflexo() { regra.setContent { AberturaQuadro(0.56f, false) }; salvar("13-abertura-3-reflexo") }
+    @Test fun c14_abertura_marca() { regra.setContent { AberturaQuadro(0.82f, false) }; salvar("14-abertura-4-marca") }
+
+    // ---- Carregamento com as etapas reais (mensagens iguais às do repositório) ----
+    @Test fun c15_carregando_canais() {
+        regra.setContent { CarregandoEtapasConteudo(io.github.axon07.channelbox.data.RefreshState.Running("Carregando Canais… 1840 canais"), "1.0") }
+        salvar("15-carregando-canais")
+    }
+    @Test fun c16_carregando_filmes() {
+        regra.setContent { CarregandoEtapasConteudo(io.github.axon07.channelbox.data.RefreshState.Running("Carregando filmes e séries de Five… 12400"), "1.0") }
+        salvar("16-carregando-filmes")
+    }
 }
 
 /** Celular grande (ex.: Galaxy A54 / Moto G). */

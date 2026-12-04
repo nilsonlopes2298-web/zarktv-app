@@ -681,8 +681,68 @@ fun ZarkErroConteudo(motivo: String, onTentar: () -> Unit, onOutraConta: () -> U
 /** Tela "Carregando conteúdo": Canais, Filmes e Séries, Guia — como no app antigo, com a marca ZarkTV. */
 @Composable
 fun ZarkCarregando(refreshState: RefreshState) {
-    // ZarkTV: o cliente vê só a abertura (logo + versão); o conteúdo carrega por trás.
-    ZarkAbertura(io.github.axon07.channelbox.BuildConfig.VERSION_NAME, carregando = true)
+    CarregandoEtapasConteudo(refreshState, io.github.axon07.channelbox.BuildConfig.VERSION_NAME)
+}
+
+/** Em que etapa o carregamento REAL está, lida das mensagens do repositório (nada de porcentagem inventada). */
+internal data class EtapaCarga(val indice: Int, val detalhe: String?)
+
+internal fun etapaCarga(refreshState: RefreshState): EtapaCarga {
+    val r = refreshState as? RefreshState.Running ?: return EtapaCarga(if (refreshState is RefreshState.Done) 4 else 0, null)
+    val m = r.message
+    val n = Regex("""(\d[\d.]*)\s*(canais|entries)?\s*$""").find(m)?.groupValues?.get(1)
+    return when {
+        r.background -> EtapaCarga(3, null)
+        m.contains("filmes", true) || m.contains("movies", true) -> EtapaCarga(2, n?.let { "$it títulos" })
+        m.contains("canais", true) || (m.startsWith("Carregando", true) && n != null) -> EtapaCarga(1, n?.let { "$it canais" })
+        m.contains("Tentando", true) -> EtapaCarga(0, m.trimEnd('…'))
+        m.contains("Freeing", true) -> EtapaCarga(0, "Liberando espaço no aparelho")
+        m.contains("Carregando", true) -> EtapaCarga(1, null)
+        else -> EtapaCarga(0, null)
+    }
+}
+
+/**
+ * Tela de carregamento com as etapas reais: Conectando → Canais → Filmes e séries → Guia. Cada etapa mostra o que
+ * está acontecendo e quantos itens já chegaram. A barra é indeterminada (não promete um tempo que não sabemos).
+ */
+@Composable
+internal fun CarregandoEtapasConteudo(refreshState: RefreshState, versao: String) {
+    val etapa = etapaCarga(refreshState)
+    val nomes = listOf("Conectando ao servidor", "Canais", "Filmes e séries", "Guia de programação")
+    Box(Modifier.fillMaxSize().background(ZarkCores.Fundo), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ZarkMarca(34)
+            Spacer(Modifier.height(28.dp))
+            BarrinhaCarregando(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(22.dp))
+            nomes.forEachIndexed { i, nome ->
+                val feito = i < etapa.indice
+                val agora = i == etapa.indice
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (feito) ZarkCores.Sucesso else if (agora) ZarkCores.Vermelho else ZarkCores.Superficie2),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (feito) AppIcon(AppIcons.Check, tint = Color.White, size = 14.dp)
+                        else Text("${i + 1}", color = if (agora) Color.White else ZarkCores.Texto3, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(nome, color = if (feito || agora) ZarkCores.Texto else ZarkCores.Texto3, fontSize = 15.sp, fontWeight = if (agora) FontWeight.SemiBold else FontWeight.Normal)
+                        if (agora && etapa.detalhe != null) Text(etapa.detalhe, color = ZarkCores.Texto2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(if (feito) "Pronto" else if (agora) "Agora" else "", color = if (feito) ZarkCores.Sucesso else ZarkCores.Texto2, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                if (etapa.indice >= 3) "Os canais já estão prontos: o guia termina de carregar por trás." else "Isso acontece uma vez por dia. Os próximos acessos abrem direto.",
+                color = ZarkCores.Texto3, fontSize = 12.sp, textAlign = TextAlign.Center,
+            )
+            Text("Versão $versao", color = ZarkCores.Texto3, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
 }
 
 @Composable
