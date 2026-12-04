@@ -50,3 +50,38 @@ object Qualidades {
         return todos.filter { base(nome(it)) == b }.distinctBy(id).takeIf { it.size > 1 }.orEmpty()
     }
 }
+
+/** ZarkTV: canais CONFIRMADOS para um jogo (mesma regra no player e no selo "Transmissão confirmada" da lista). */
+object CanalDoJogo {
+        fun confirmados(zarkCtxJogo: Context, j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, allChannels: List<io.github.axon07.channelbox.data.ChannelEntity>, servidor: String): List<io.github.axon07.channelbox.data.ChannelEntity> {
+            // ZarkTV (Sports Engine): só entra canal com EVIDÊNCIA de que passa ESTE jogo. Nada de "qualquer canal de
+            // esportes" nem "canal com o nome do time": um canal no ar não quer dizer que está passando a partida.
+            // 1) Definido no painel para o jogo ("SPORTV 2", ou "Five: PREMIERE 2" = só para quem está no Five).
+            // 2) Automático: a fonte informa a emissora e ela corresponde a UM canal da lista (com suas qualidades).
+            //    Nome genérico que cobre vários canais diferentes (ex.: "Premiere" → Premiere 1…8) não basta.
+            // 3) Nada confirmado → lista vazia → a tela mostra "Transmissão ainda não disponível."
+            val filme = Regex("""cinemax|hbo|telecine|megapix|warner|tnt series|space|universal|sony|axn|amc|tcm|cine|filmes|series|séries|novela""", RegexOption.IGNORE_CASE)
+            fun ehFilme(ch: io.github.axon07.channelbox.data.ChannelEntity) = filme.containsMatchIn(ch.name) || filme.containsMatchIn(ch.groupTitle)
+            fun palavra(t: String) = Regex("""(^|[^a-z0-9])""" + Regex.escape(t.lowercase().trim()) + """($|[^a-z0-9])""")
+            val servidores = io.github.axon07.channelbox.data.ZarkConfig.cached(zarkCtxJogo).map { it.name.lowercase() }.toSet()
+            val servidorAtual = servidor.lowercase()
+            val manuais = (j.canaisPainel + ZarkPainelExtras.canaisDoJogo(j.id)).mapNotNull { e ->
+                val prefixo = e.substringBefore(':', "").trim().lowercase()
+                if (prefixo.isNotEmpty() && prefixo in servidores) e.substringAfter(':').trim().takeIf { prefixo == servidorAtual }
+                else e.trim()
+            }.filter { it.isNotEmpty() }.distinct()
+            val doPainel = manuais.flatMap { nome ->
+                val n = nome.lowercase().trim()
+                allChannels.filter { ch -> ch.name.lowercase().trim() == n }.ifEmpty { allChannels.filter { ch -> !ehFilme(ch) && palavra(n).containsMatchIn(ch.name.lowercase()) } }
+            }.distinctBy { it.id }
+            val genericos = setOf("max", "star", "star+", "paramount", "paramount+", "prime", "prime video", "globoplay", "youtube", "app", "disney+", "espn app")
+            val transmissao = j.canais.map { it.trim() }.filter { it.length >= 3 && it.lowercase() !in genericos }
+            val automaticos = transmissao.flatMap { t ->
+                val achados = allChannels.filter { ch -> !ehFilme(ch) && palavra(t).containsMatchIn(ch.name.lowercase()) }
+                // Confirmado só se todos os achados são o MESMO canal (variações de qualidade FHD/HD/SD/H265).
+                if (achados.map { Qualidades.base(it.name) }.distinct().size == 1) achados else emptyList()
+            }.distinctBy { it.id }
+            // Memória: dentro das opções confirmadas, o que já funcionou neste aparelho vem antes.
+            return doPainel + MemoriaCanais.ordenar(zarkCtxJogo, automaticos.filter { ch -> doPainel.none { it.id == ch.id } }) { it.id }
+        }
+}

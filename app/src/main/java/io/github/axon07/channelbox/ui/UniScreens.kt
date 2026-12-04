@@ -1705,7 +1705,17 @@ private fun ShellCelular(
             when (tab) {
                 Aba.TV -> TvCelular(vm, channels, current, favorites, upcoming, now, onPickChannel, onFull, onFavorite, onPreviewRect, groups, currentGroup, onGroup)
                 Aba.JOGOS -> if (jogoAberto != null) SemPivo { JogoAberto(vm, jogoAberto, canalJogo, canalJogoInfo, true, onPreviewRect, onFull, onMudarCanalJogo, onFecharJogo) }
-                    else JogosCel(vm, onAbrirJogo)
+                    else if (io.github.axon07.channelbox.data.ZarkEsportes.ativo()) {
+                        // Motor esportivo ligado: Central de Esportes nova. O selo "Transmissão" usa a mesma regra do
+                        // player (canal confirmado) e fica guardado por jogo para não pesar a rolagem.
+                        val ctxCanal = androidx.compose.ui.platform.LocalContext.current
+                        val todosCanais by vm.allChannels.collectAsState()
+                        val servidor = vm.settings.collectAsState().value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty()
+                        val memo = remember(todosCanais.size, servidor) { HashMap<String, Boolean>() }
+                        CentralJogosCel(vm, temCanal = { j ->
+                            memo.getOrPut(j.id + "|" + j.canaisPainel.joinToString()) { CanalDoJogo.confirmados(ctxCanal, j, todosCanais, servidor).isNotEmpty() }
+                        }, onAbrir = onAbrirJogo)
+                    } else JogosCel(vm, onAbrirJogo)
                 Aba.ANIME -> FiltradoCel(vm, REGEX_ANIME, onOpenItem, onOpenFiltrado)
                 Aba.KIDS -> FiltradoCel(vm, REGEX_KIDS, onOpenItem, onOpenFiltrado)
                 Aba.EXPLORAR -> if (adultoLiberado) FiltradoCel(vm, REGEX_ADULTO, onOpenItem, onOpenFiltrado) else {
