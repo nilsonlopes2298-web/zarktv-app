@@ -25,7 +25,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         /** [hours] <= 0 turns automatic reloading off. */
         fun schedule(context: Context, hours: Int) {
-            val workManager = WorkManager.getInstance(context)
+            // Sem WorkManager pronto (só acontece nos testes automáticos): não agenda, e o app segue normal.
+            val workManager = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
             if (hours <= 0) {
                 workManager.cancelUniqueWork(NAME)
                 return
