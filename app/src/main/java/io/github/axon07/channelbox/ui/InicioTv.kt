@@ -101,8 +101,12 @@ internal fun InicioTv(
     }
     fun mod(id: String) = if (id == PosicaoInicioTv.ultimoFoco) Modifier.focusRequester(focoVolta) else Modifier
 
-    LazyColumn(Modifier.fillMaxSize().background(ZarkCores.Fundo), state = estado, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        if (heroi != null) item(key = "heroi") { HeroiTv(vm, heroi, destaques.first().second, focoHeroi) { onOpen(heroi) } }
+    LazyColumn(Modifier.fillMaxSize().background(ZarkCores.Fundo), state = estado, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // O banner existe desde o primeiro quadro (vazio enquanto carrega): a lista não "pula" quando ele chega.
+        item(key = "heroi") {
+            if (heroi != null) HeroiTv(vm, heroi, destaques.first().second, focoHeroi) { onOpen(heroi) }
+            else Box(Modifier.fillMaxWidth().height(300.dp)) { FundoCinemaLocal(Modifier.fillMaxSize()) }
+        }
         // Com jogo ao vivo, os jogos sobem para logo depois do banner; sem jogo ao vivo, o entretenimento vem antes.
         val fileiraJogos: (androidx.compose.foundation.lazy.LazyListScope) -> Unit = { escopo ->
             if (jogos.isNotEmpty()) escopo.item(key = "jogos") {
@@ -148,7 +152,7 @@ private fun HeroiTv(vm: TvViewModel, v: VodEntity, rotulo: String, foco: FocusRe
     var sinopse by remember(v.id) { mutableStateOf(v.plot) }
     LaunchedEffect(v.id) { runCatching { vm.zarkFicha(v) }.getOrNull()?.let { f -> fundo = f.fundo; if (sinopse.isNullOrBlank()) sinopse = f.sinopse } }
     var fav by remember(v.id) { mutableStateOf(io.github.axon07.channelbox.data.ZarkPrefs.favoritos(ctx).contains(v.id)) }
-    Box(Modifier.fillMaxWidth().height(330.dp)) {
+    Box(Modifier.fillMaxWidth().height(300.dp)) {
         FundoCinemaLocal(Modifier.fillMaxSize())
         AsyncImage(fundo ?: v.poster, v.title, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to ZarkCores.Fundo, 0.45f to ZarkCores.Fundo.copy(alpha = 0.75f), 1f to Color.Transparent)))
@@ -192,7 +196,7 @@ private fun FocoTv(modifier: Modifier, onClick: () -> Unit, conteudo: @Composabl
 
 @Composable
 private fun CapaTv(v: VodEntity, progresso: Float?, modifier: Modifier, onClick: () -> Unit) {
-    Column(Modifier.width(150.dp)) {
+    Column(Modifier.width(118.dp)) {
         FocoTv(modifier.fillMaxWidth().aspectRatio(2f / 3f), onClick) {
             CapaGerada(v.title, Modifier.fillMaxSize())
             if (!v.poster.isNullOrBlank()) AsyncImage(v.poster, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -200,7 +204,7 @@ private fun CapaTv(v: VodEntity, progresso: Float?, modifier: Modifier, onClick:
                 Box(Modifier.fillMaxWidth(progresso).fillMaxHeight().background(ZarkCores.Vermelho))
             }
         }
-        Text(v.title, color = ZarkCores.Texto, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(v.title, color = ZarkCores.Texto, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
