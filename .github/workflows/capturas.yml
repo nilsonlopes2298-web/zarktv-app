@@ -29,8 +29,11 @@ jobs:
       - name: Desenhar as telas
         run: |
           for t in 1 2 3; do
-            ./gradlew --no-daemon testUnicoDebugUnitTest --tests '*Capturas*' && exit 0
-            if ! grep -lq "Failed to fetch maven artifact" app/build/test-results/testUnicoDebugUnitTest/*.xml 2>/dev/null; then exit 1; fi
+            set -o pipefail
+            ./gradlew --no-daemon testUnicoDebugUnitTest --tests '*Capturas*' 2>&1 | tee build.log && exit 0
+            # Só tenta de novo quando o Maven recusou (429) ou não entregou um arquivo; erro de código falha na hora.
+            if ! grep -qE "status code 429|Too Many Requests|Failed to fetch maven artifact|Could not GET" build.log \
+               && ! grep -lq "Failed to fetch maven artifact" app/build/test-results/testUnicoDebugUnitTest/*.xml 2>/dev/null; then exit 1; fi
             echo "Maven recusou o download (tentativa $t). Esperando 90 s..."; sleep 90
           done
           exit 1
