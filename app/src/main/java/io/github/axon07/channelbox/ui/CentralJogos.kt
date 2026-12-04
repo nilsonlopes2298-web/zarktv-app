@@ -108,7 +108,7 @@ internal fun CentralJogosConteudo(
     var buscando by remember { mutableStateOf(false) }
     // Sem conexão: placares e minutos são do último recebimento, não "ao vivo".
     val offline = fonte == "offline"
-    val horaRecebida = if (recebida > 0) hora(recebida) else null
+    val horaRecebida = if (recebida > 0) horaJogo(recebida) else null
 
     val todos = jogos
     val aoVivoQtd = todos.orEmpty().count { it.estado == "in" }
@@ -276,7 +276,7 @@ private fun Destaque(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean, of
                 TimeDestaque(j.casa, Modifier.weight(1f))
                 Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (j.estado == "pre") {
-                        Text("${diaDoJogo(j.inicio)} · ${hora(j.inicio)}", color = C.Texto2, fontSize = 12.sp, maxLines = 1)
+                        Text("${diaDoJogo(j.inicio)} · ${horaJogo(j.inicio)}", color = C.Texto2, fontSize = 12.sp, maxLines = 1)
                         val falta = ((j.inicio - agora).coerceAtLeast(0) / 1000)
                         if (falta in 1..(48 * 3600)) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Bloco("%02d".format(falta / 3600)); Text(":", color = C.Texto2, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 2.dp))
@@ -350,7 +350,7 @@ private fun CartaoCentral(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolea
         Column(Modifier.width(58.dp)) {
             when (j.estado) {
                 "pre" -> {
-                    Text(if (j.codigo.contains("POSTPONED", true)) "Adiado" else hora(j.inicio), color = C.Texto, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (j.codigo.contains("POSTPONED", true)) "Adiado" else horaJogo(j.inicio), color = C.Texto, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     if (diaDoJogo(j.inicio) != "Hoje") Text(diaDoJogo(j.inicio), color = C.Texto3, fontSize = 10.sp, maxLines = 1)
                 }
                 "in" -> {
@@ -406,7 +406,7 @@ private fun LinhaTime(t: ZarkJogos.Time, comPlacar: Boolean, venceu: Boolean?) {
     }
 }
 
-internal fun hora(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
+internal fun horaJogo(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
 private fun semana(data: String) = runCatching {
     val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(data)!!
     java.text.SimpleDateFormat("EEE", java.util.Locale("pt", "BR")).format(d).take(3).replaceFirstChar { it.uppercase() }
