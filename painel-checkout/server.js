@@ -478,6 +478,7 @@ ${msg ? `<div class="card ok">${esc(msg)}</div>` : ''}
 <label>Link do suporte</label><input name="suporte" value="${esc(c.suporte)}">
 <label>URL de renovação automática (opcional — ZarkPlay Gestor)</label><input name="renovacaoUrl" value="${esc(c.renovacaoUrl)}">
 <button>Salvar configuração</button></form>
+${painelMotorEsportivo()}
 ${painelMonitor()}
 ${painelTelas(c)}
 ${painelErros()}
@@ -648,6 +649,19 @@ async function telegram(texto) {
   }
 }
 
+function painelMotorEsportivo() {
+  if (!motor) return '<div class="card"><h1>Motor esportivo</h1><p class="erro">Arquivo esportes.js não encontrado: rode o instalar.sh de novo.</p></div>';
+  const on = motorLigado();
+  const h = motor.saude();
+  const linhas = h.ligas.map((l) => `<tr><td>${esc(l.nome)}</td><td>${l.ultimoOk ? esc(new Date(l.ultimoOk).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })) : '—'}</td><td>${l.erro ? '<span class="erro">' + esc(l.erro) + '</span>' : (l.ultimoOk ? '<span class="ok">ok</span>' : '—')}</td><td>${on ? l.intervaloSeg + ' s' : '—'}</td></tr>`).join('');
+  return `<div class="card"><h1>Motor esportivo (teste)</h1>
+<p class="dica">Busca os jogos uma vez só para todos os apps. Enquanto estiver desligado, nada muda: os apps continuam como hoje.
+API: <code>/checkout/api/sports/v1/matches</code> · <code>/health</code></p>
+<p>Situação: <b>${on ? 'ligado' : 'desligado'}</b> · ${h.jogosEmCache} jogos em cache · consultas à ESPN na última hora: ${h.consultasExternas.ultimaHora} · respostas aos apps: ${h.api.respostas} (${h.api.naoModificado304} sem mudança)</p>
+${on ? `<table><tr><th>Campeonato</th><th>Última atualização</th><th>Fonte</th><th>Intervalo</th></tr>${linhas}</table>` : ''}
+<form method="post" action="/checkout/admin/esportes"><input type="hidden" name="ligar" value="${on ? '0' : '1'}"><button class="btn ${on ? 'cinza' : ''}">${on ? 'Desligar motor esportivo' : 'Ligar motor esportivo'}</button></form></div>`;
+}
+
 function painelMonitor() {
   const m = monitor();
   const nomes = Object.keys(m.status).length ? Object.keys(m.status) : config().servidores;
@@ -701,9 +715,22 @@ const codigoIndicacao = (usuario) => String(usuario || '').normalize('NFD').repl
 
 const LIGAS_JOGOS = ['bra.1', 'bra.2', 'conmebol.libertadores', 'conmebol.sudamericana', 'bra.copa_do_brazil',
   'uefa.champions', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'por.1', 'arg.1', 'uefa.europa', 'fifa.world'];
+// ---- Zark Sports Engine (Fase 1): motor central de jogos, desligado até você ligar no admin ----
+// Chave: config.json → "motorEsportivo": true (ou variável MOTOR_ESPORTIVO=1). Desligado = tudo como antes.
+// Se o arquivo esportes.js faltar (instalação antiga), o painel continua funcionando sem o motor.
+let esportes = null;
+try { esportes = require('./esportes'); } catch (e) { console.error('Motor esportivo indisponível (esportes.js):', e.message); }
+const motorLigado = () => !!esportes && (process.env.MOTOR_ESPORTIVO === '1' || config().motorEsportivo === true);
+const motor = esportes ? esportes.criarMotor({ dadosDir: DADOS }) : null;
+if (motorLigado()) motor.iniciar();
 let cacheJogos = { quando: 0, lista: [] };
 /** Jogos de hoje (mesma fonte e ligas do app), guardados por 5 minutos. */
 async function jogosHoje() {
+  // Motor ligado: usa o cache central (sem consultar a ESPN de novo) e já no dia de Fortaleza.
+  if (motorLigado()) {
+    return motor.jogosDoDia({}).map((j) => ({ id: j.id, liga: j.liga.nome, data: j.inicioUtc, estado: j.status.estado,
+      titulo: `${j.casa.nome} × ${j.fora.nome}`, transmissao: j.transmissoes }));
+  }
   if (Date.now() - cacheJogos.quando < 300_000) return cacheJogos.lista;
   const listas = await Promise.all(LIGAS_JOGOS.map(async (lg) => {
     try {
@@ -777,6 +804,13 @@ async function rotas(req, res) {
   const url = new URL(req.url, 'http://x');
   const rota = url.pathname.replace(/\/+$/, '') || '/';
   const cfg = config();
+
+  // ---- Zark Sports Engine: /checkout/api/sports/v1/... (devolve 503 enquanto a chave estiver desligada) ----
+  if (esportes && await esportes.rotasEsportes(req, res, {
+    motor, ativo: motorLigado, ip: ipDe(req),
+    canaisPainel: (id) => (extras().canaisJogo[id]?.canais || []),
+    versaoCanais: () => { try { return fs.statSync(ARQ_EXTRAS).mtimeMs; } catch { return 0; } },
+  })) return;
 
   if (req.method === 'GET' && (rota === '/checkout' || rota === '/')) {
     return enviar(res, 200, paginaCheckout({ usuario: url.searchParams.get('usuario') || '', servidor: url.searchParams.get('servidor') || '' }));
@@ -996,6 +1030,13 @@ async function rotas(req, res) {
       const chatId = String(b.tg_chat || '').trim();
       gravar(ARQ_MONITOR, { ...m, telegram: chatId ? { token, chatId } : {} });
       if (chatId) await telegram('✅ ZarkTV Cloud: aviso de servidores ligado no Telegram.');
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/esportes') {
+      const b = await lerCorpo(req);
+      const ligar = b.ligar === '1';
+      gravar(ARQ_CONFIG, { ...config(), motorEsportivo: ligar });
+      if (motor) { if (ligar) motor.iniciar(); else motor.parar(); }
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/monitor/agora') {

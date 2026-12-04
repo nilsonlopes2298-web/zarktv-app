@@ -8,7 +8,12 @@ PASTA=/opt/zarktv-checkout
 
 echo "==> 1/4 Baixando o checkout"
 mkdir -p "$PASTA"
+if [ -f "$PASTA/server.js" ]; then
+  BK="/opt/zarktv-checkout-backup-$(date +%Y%m%d-%H%M%S)"
+  cp -a "$PASTA" "$BK" && echo "    Backup feito em $BK"
+fi
 curl -fsSL "$BASE/server.js" -o "$PASTA/server.js"
+curl -fsSL "$BASE/esportes.js" -o "$PASTA/esportes.js"
 curl -fsSL "$BASE/zarktv-checkout.service" -o "$PASTA/zarktv-checkout.service"
 if [ ! -d "$PASTA/node_modules/qrcode" ] && command -v npm >/dev/null; then
   echo "    Instalando o gerador de QR Code…"

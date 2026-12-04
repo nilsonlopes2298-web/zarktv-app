@@ -76,3 +76,32 @@ O Caddy não muda (a página de teste também fica em `/checkout`).
   Se **5 clientes diferentes** (você muda o número no admin) do mesmo servidor ficarem com canal/filme
   sem abrir em 5 minutos, chega o alerta 🟠 "vídeo não está saindo para os clientes". Demora e
   travadinha não contam. Volta ao normal depois de 10 minutos sem nenhuma falha (aviso 🟢).
+
+## Motor esportivo — Zark Sports Engine (Fase 1, em homologação)
+
+Busca os jogos **uma vez só** na fonte (hoje a API pública da ESPN, não oficial) e entrega uma lista pronta
+para todos os apps. Fica **desligado** até você ligar: desligado, nada muda para ninguém.
+
+- **Ligar/desligar:** admin → card **Motor esportivo (teste)** → botão. (Ou `MOTOR_ESPORTIVO=1` no `.env`.)
+- **API** (só leitura, com ETag/304 e gzip, limite de 120 pedidos por minuto por IP):
+  - `GET /checkout/api/sports/v1/health` — situação da fonte, consultas externas, cache
+  - `GET /checkout/api/sports/v1/matches?date=AAAA-MM-DD&tz=America/Fortaleza&league=bra.1&live=1`
+  - `GET /checkout/api/sports/v1/matches/<id>` — jogo + lances, escalações, estatísticas, classificação
+  - `GET /checkout/api/sports/v1/leagues` e `/calendar` (ontem, hoje e 7 dias)
+- **Datas:** pede à fonte datas explícitas (de 2 dias atrás até 8 à frente) e separa os dias no fuso do
+  cliente (`tz`), padrão America/Fortaleza. Corrige "jogos de ontem" e jogos perto da meia-noite.
+- **Atualização adaptativa por campeonato:** ao vivo 45 s · todos no intervalo 2 min · começando em até
+  1 h 3 min · mais tarde hoje 12 min · só outros dias 45 min. Falha da fonte: espera 1, 2, 4… até 30 min
+  e continua entregando o último dado bom, marcado `desatualizado: true`. Nunca inventa placar.
+- **Detalhes** só quando um app pede, com validade: ao vivo 45 s, antes do jogo 30 min, encerrado 10 min
+  até virar a versão final (depois não consulta mais).
+- **Cache em disco:** `data/esportes.json` (sobrevive a reiniciar o painel).
+- **Testes:** `node --test painel-checkout/test/esportes.test.js` e `node painel-checkout/test/carga.js`
+  (também rodam sozinhos no GitHub a cada envio).
+
+### Rollback
+
+1. No admin, **Desligar motor esportivo** (efeito na hora, sem reiniciar). A API volta a responder 503 e
+   o painel volta a buscar os jogos do jeito antigo.
+2. Se precisar voltar o código: `git checkout <versão anterior> -- painel-checkout && bash instalar.sh`.
+   O arquivo `data/esportes.json` pode ser apagado sem perder nada (é só cache).

@@ -1,0 +1,25 @@
+name: Testes do painel (motor esportivo)
+
+# Roda os testes automáticos do painel a cada envio que mexe na pasta painel-checkout.
+# Não publica nada e não acessa a ESPN: a fonte é simulada nos testes.
+on:
+  push:
+    paths:
+      - 'painel-checkout/**'
+      - '.github/workflows/painel-testes.yml'
+  workflow_dispatch:
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir sintaxe
+        run: node --check painel-checkout/server.js && node --check painel-checkout/esportes.js
+      - name: Testes automáticos (datas, fuso, cache, falhas, API)
+        run: node --test painel-checkout/test/esportes.test.js
+      - name: Teste de carga local (100, 500 e 1000 aparelhos simulados)
+        run: node painel-checkout/test/carga.js
