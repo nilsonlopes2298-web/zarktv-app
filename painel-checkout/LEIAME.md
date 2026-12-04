@@ -72,3 +72,7 @@ O Caddy não muda (a página de teste também fica em `/checkout`).
 - Aviso no **WhatsApp** (Evolution) e, se você configurar no admin, também no **Telegram**
   (token do bot do @BotFather + seu chat ID). Ao salvar, chega uma mensagem de teste.
 - Para atualizar: `git pull` e `bash instalar.sh` na pasta `painel-checkout`.
+- **Sem conta de teste** (opcional): o monitor também lê os relatórios de erro que os apps mandam.
+  Se **5 clientes diferentes** (você muda o número no admin) do mesmo servidor ficarem com canal/filme
+  sem abrir em 5 minutos, chega o alerta 🟠 "vídeo não está saindo para os clientes". Demora e
+  travadinha não contam. Volta ao normal depois de 10 minutos sem nenhuma falha (aviso 🟢).

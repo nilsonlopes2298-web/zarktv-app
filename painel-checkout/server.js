@@ -579,6 +579,51 @@ async function verificarServidores(forcarVideo = false) {
 setTimeout(verificarServidores, 15_000);
 setInterval(verificarServidores, 60_000);
 
+// ---- Vídeo não sai para os clientes (sem conta de teste): usa os relatórios de erro dos próprios apps ----
+// Se vários clientes DIFERENTES do mesmo servidor tiverem canal/filme sem abrir em poucos minutos, o servidor
+// está no ar mas não entrega o vídeo. Não conta demora nem travadinha, só "não abriu".
+const JANELA_CLIENTES_MIN = 5;
+const ERROS_IGNORADOS = /^(Abertura lenta|Travada|App fechou sozinho)/i;
+function clientesComFalha() {
+  const desde = Date.now() - JANELA_CLIENTES_MIN * 60_000;
+  const por = {};
+  for (const e of erros()) {
+    if (!(Date.parse(e.quando) >= desde)) continue;
+    if (!e.servidor || !e.usuario || ERROS_IGNORADOS.test(e.tipo || '')) continue;
+    (por[e.servidor] ||= new Set()).add(e.usuario.toLowerCase());
+  }
+  return Object.fromEntries(Object.entries(por).map(([n, set]) => [n, set.size]));
+}
+function verificarClientes() {
+  try {
+    const m = monitor();
+    const minimo = Math.max(2, Number(m.minimoClientes) || 5);
+    const contagem = clientesComFalha();
+    const antes = m.clientes || {};
+    const novo = {};
+    const hora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    for (const nome of new Set([...Object.keys(antes), ...Object.keys(contagem)])) {
+      const n = contagem[nome] || 0;
+      const a = antes[nome] || { alerta: false, zeradoDesde: 0 };
+      if (!a.alerta && n >= minimo) {
+        novo[nome] = { alerta: true, n, desde: agora(), zeradoDesde: 0 };
+        avisarAdmin(`🟠 *${nome}: vídeo não está saindo para os clientes* — ZarkTV\n${n} clientes diferentes com canal/filme sem abrir nos últimos ${JANELA_CLIENTES_MIN} min\n🕒 ${hora}`);
+      } else if (a.alerta) {
+        // Normalizou: 10 minutos seguidos sem nenhum cliente com falha.
+        const zeradoDesde = n === 0 ? (a.zeradoDesde || Date.now()) : 0;
+        if (zeradoDesde && Date.now() - zeradoDesde >= 10 * 60_000) {
+          novo[nome] = { alerta: false, n: 0 };
+          avisarAdmin(`🟢 *${nome}: vídeo voltou ao normal para os clientes* — ZarkTV\n🕒 ${hora}`);
+        } else novo[nome] = { ...a, n, zeradoDesde };
+      } else if (n > 0) novo[nome] = { alerta: false, n };
+    }
+    gravar(ARQ_MONITOR, { ...monitor(), clientes: novo });
+  } catch (e) {
+    console.error('Monitor (clientes):', e.message);
+  }
+}
+setInterval(verificarClientes, 60_000);
+
 /** Aviso de servidor caiu/voltou: WhatsApp (Evolution) e, se configurado, Telegram. */
 function avisarAdmin(texto) {
   const cfg = config();
@@ -609,7 +654,9 @@ function painelMonitor() {
   const linhas = nomes.map((n) => {
     const st = m.status[n];
     const dns = (st?.dns || []).map((d) => `<div class="dica">${d.ok ? '🟢' : '🔴'} ${esc(d.dns)} ${d.ok ? `· ${d.ms} ms` : `· ${esc(d.erro || 'falhou')}`}</div>`).join('');
-    const video = st?.video ? `<div class="dica">${st.video.ok ? '🟢 Vídeo saindo' : '🔴 Vídeo: ' + esc(st.video.erro || 'não sai')}</div>` : '<div class="dica">⚪ Vídeo não testado (cadastre a conta de teste abaixo)</div>';
+    const cl = m.clientes?.[n];
+    const clientes = `<div class="dica">${cl?.alerta ? '🟠' : '🟢'} Clientes com canal sem abrir (últimos ${JANELA_CLIENTES_MIN} min): ${cl?.n || 0}${cl?.alerta ? ' — alerta ativo' : ''}</div>`;
+    const video = (st?.video ? `<div class="dica">${st.video.ok ? '🟢 Vídeo saindo (conta de teste)' : '🔴 Vídeo: ' + esc(st.video.erro || 'não sai')}</div>` : '') + clientes;
     return `<tr><td><b>${esc(n)}</b><br>${st ? (st.ok ? '<span class="ok">No ar</span>' : '<span class="erro">Fora do ar</span>') : 'Aguardando teste'}</td><td>${dns}${video}</td></tr>`;
   }).join('');
   const contas = nomes.map((n) => `<div class="linha"><div><label>${esc(n)} — usuário de teste</label><input name="u_${esc(n)}" value="${esc(m.contas[n]?.usuario || '')}"></div>
@@ -628,8 +675,12 @@ ${nomes.map((n) => `<label>${esc(n)}</label><input name="a_${esc(n)}" maxlength=
 <label>Token do bot</label><input name="tg_token" type="password" placeholder="${m.telegram?.token ? '•••• (salvo)' : '123456:ABC…'}">
 <label>Chat ID</label><input name="tg_chat" value="${esc(m.telegram?.chatId || '')}">
 <button>Salvar e mandar mensagem de teste</button></form>
-<form class="card" method="post" action="/checkout/admin/monitor"><h2>Contas de teste (para conferir se o vídeo sai)</h2>
-<p class="dica">Use uma conta sua de cada servidor. Fica guardada só nesta VPS.</p>${contas}<button>Salvar contas de teste</button></form>`;
+<form class="card" method="post" action="/checkout/admin/monitor/clientes"><h2>Alerta pelos clientes</h2>
+<p class="dica">Sem gastar conta de teste: quando vários clientes diferentes do mesmo servidor ficam com canal ou filme sem abrir em ${JANELA_CLIENTES_MIN} minutos, chega o alerta 🟠. Demora e travadinha não contam.</p>
+<label>Quantos clientes diferentes para avisar</label><input name="minimo" type="number" min="2" max="100" value="${esc(m.minimoClientes || 5)}">
+<button>Salvar</button></form>
+<form class="card" method="post" action="/checkout/admin/monitor"><h2>Contas de teste (opcional) (para conferir se o vídeo sai)</h2>
+<p class="dica">Opcional. Sem conta, o monitor testa só se o servidor responde (sem usuário e senha) e usa o alerta pelos clientes. Se quiser, use uma conta sua de cada servidor; fica guardada só nesta VPS.</p>${contas}<button>Salvar contas de teste</button></form>`;
 }
 
 // ---------- rotas -------------------------------------------------------------------
@@ -932,6 +983,11 @@ async function rotas(req, res) {
       const b = await lerCorpo(req);
       gravar(ARQ_MONITOR, { ...monitor(), avisoApps: b.ligar === '1' });
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/monitor/clientes') {
+      const b = await lerCorpo(req);
+      gravar(ARQ_MONITOR, { ...monitor(), minimoClientes: Math.max(2, Math.min(100, Number(b.minimo) || 5)) });
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/monitor/telegram') {
       const b = await lerCorpo(req);
