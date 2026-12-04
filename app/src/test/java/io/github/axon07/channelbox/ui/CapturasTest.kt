@@ -34,7 +34,8 @@ class CapturasTest {
     @get:Rule val regra = createComposeRule()
 
     private fun salvar(nome: String) {
-        regra.mainClock.advanceTimeBy(1_200)
+        regra.waitForIdle()
+        regra.mainClock.advanceTimeBy(1_500) // deixa as animações de entrada terminarem
         val bmp = regra.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/capturas").apply { mkdirs() }
         File(dir, "$nome.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -58,7 +59,6 @@ class CapturasTest {
     }
 
     @Test fun c01_central_de_esportes_celular() {
-        regra.mainClock.autoAdvance = false
         regra.setContent {
             CentralJogosConteudo(jogos, "ok", agora, calendario, null, {}, setOf("4"), emptySet(), { it.canaisPainel.isNotEmpty() }, {}, {})
         }
@@ -66,7 +66,6 @@ class CapturasTest {
     }
 
     @Test fun c02_central_de_esportes_central_fora_do_ar() {
-        regra.mainClock.autoAdvance = false
         regra.setContent {
             CentralJogosConteudo(jogos.take(2), "offline", agora - 25 * 60_000, calendario, null, {}, emptySet(), emptySet(), { false }, {}, {})
         }
@@ -74,7 +73,6 @@ class CapturasTest {
     }
 
     @Test fun c03_design_system() {
-        regra.mainClock.autoAdvance = false
         regra.setContent {
             Column(Modifier.fillMaxSize().background(ZarkCores.Fundo).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ZarkTituloSecao("Design System ZarkTV", acao = "Ver tudo")
@@ -95,7 +93,6 @@ class CapturasTest {
     }
 
     @Test fun c04_entrou_com_sucesso() {
-        regra.mainClock.autoAdvance = false
         regra.setContent { ZarkEntrouComSucesso() }
         salvar("04-entrada-sucesso-tv")
     }
