@@ -75,6 +75,22 @@ class ZarkKidsTest {
         ZarkKids.alternarCanal(c, "http://s1/live/u/p/1.ts"); ZarkKids.setAtivo(c, false)
     }
 
+    @Test fun progressoEHistoricoSeparadosPorPerfil() {
+        val c = app
+        ZarkKids.setAtivo(c, false)
+        kotlin.concurrent.thread { kotlinx.coroutines.runBlocking { c.container.repository.vod.saveProgress(io.github.axon07.channelbox.data.VodProgressEntity("filme_pais", 60_000, 600_000, 1, null)) } }.join()
+        ZarkKids.setAtivo(c, true)
+        ZarkKids.salvarProgresso(c, io.github.axon07.channelbox.data.VodProgressEntity("desenho_kids", 30_000, 300_000, 2, null))
+        val vmKids = TvViewModel(c)
+        val noKids = primeiro(vmKids.vodProgress.let { f -> kotlinx.coroutines.flow.flow { f.collect { if (it.isNotEmpty()) emit(it) } } })
+        assertTrue(noKids.containsKey("desenho_kids")); assertFalse("progresso dos pais não aparece no Kids", noKids.containsKey("filme_pais"))
+        ZarkKids.setAtivo(c, false)
+        val vmNormal = TvViewModel(c)
+        val normal = primeiro(vmNormal.vodProgress.let { f -> kotlinx.coroutines.flow.flow { f.collect { if (it.isNotEmpty()) emit(it) } } })
+        assertTrue(normal.containsKey("filme_pais")); assertFalse("histórico do Kids não aparece para os pais", normal.containsKey("desenho_kids"))
+        ZarkKids.salvarProgresso(c, null, apagarId = "desenho_kids")
+    }
+
     @Test fun favoritosSeparados() {
         val c = app
         ZarkKids.setAtivo(c, false); if (!ZarkPrefs.favoritos(c).contains("n1")) ZarkPrefs.alternarFavorito(c, "n1")

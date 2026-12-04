@@ -61,6 +61,20 @@ object ZarkKids {
     }
     fun permiteCanal(c: Context, id: String) = !ativo(c) || id in canaisLiberados(c)
 
+    /**
+     * Progresso/histórico do perfil infantil, separado do perfil normal (o que a criança assiste não aparece no
+     * "Continuar assistindo" dos pais, e vice-versa). Guardado no aparelho: id|posição|duração|quando|série.
+     */
+    fun progressos(c: Context): List<VodProgressEntity> = p(c).getStringSet("progresso", emptySet()).orEmpty().mapNotNull { l ->
+        val x = l.split('\u0001'); if (x.size < 4) null
+        else VodProgressEntity(x[0], x[1].toLongOrNull() ?: 0, x[2].toLongOrNull() ?: 0, x[3].toLongOrNull() ?: 0, x.getOrNull(4)?.ifBlank { null })
+    }
+    fun salvarProgresso(c: Context, v: VodProgressEntity?, apagarId: String? = null) {
+        val atual = progressos(c).filter { it.id != (v?.id ?: apagarId) }.sortedByDescending { it.updated }.take(49)
+        val novo = (listOfNotNull(v) + atual).map { "${it.id}\u0001${it.position}\u0001${it.duration}\u0001${it.updated}\u0001${it.showId.orEmpty()}" }.toSet()
+        p(c).edit().putStringSet("progresso", novo).apply()
+    }
+
     /** Chave dos favoritos do perfil atual (o infantil tem a sua). */
     fun chaveFavoritos(c: Context) = if (ativo(c)) "vod_fav_kids" else "vod_fav"
 

@@ -377,6 +377,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             io.github.axon07.channelbox.data.ZarkKids.setAtivo(getApplication(), true)
             kidsAtivo.value = true
             atualizarKidsCanais()
+            kidsProgresso.value = io.github.axon07.channelbox.data.ZarkKids.progressos(getApplication())
+            // O que estava tocando antes de entrar no Kids para, se não for permitido (inclui o Picture-in-Picture).
+            val ctxK = getApplication<Application>()
+            val vod = playingVod
+            val canalAtual = current.value
+            if ((vod != null && !kidsPermite(vod.first, vod.second)) || (vod == null && canalAtual != null && !io.github.axon07.channelbox.data.ZarkKids.permiteCanal(ctxK, canalAtual.id))) {
+                playingVod = null
+                runCatching { player.exo.stop() }
+            }
             unlockedUntil = 0L
             repo.vodChanged()
             classificarAosPoucos()
@@ -521,6 +530,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removePin() {
+        // No perfil infantil a senha dos pais não pode ser removida (seria a porta de saída do Kids).
+        if (io.github.axon07.channelbox.data.ZarkKids.ativo(getApplication())) { showToast("Saia do perfil infantil para remover a senha"); return }
         val tirar = {
             viewModelScope.launch {
                 c.settings.setPinHash(null)
@@ -969,6 +980,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playRecording(recording: RecordingEntity) {
+        // Gravação = conteúdo de um canal: no perfil infantil só toca se o canal foi liberado pelos pais.
+        if (!io.github.axon07.channelbox.data.ZarkKids.permiteCanal(getApplication(), recording.channelId)) { showToast("Gravação não liberada no perfil infantil"); return }
         endShift()
         val path = recording.filePath ?: return
         val st = settings.value?.storage ?: StorageSettings()
@@ -1004,6 +1017,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays a past (or current, from the start) programme from the provider's archive. */
     fun playCatchUp(channel: ChannelEntity, program: ProgramEntity): Boolean {
+        if (!io.github.axon07.channelbox.data.ZarkKids.permiteCanal(getApplication(), channel.id)) { showToast("Canal não liberado no perfil infantil"); return false }
         endShift()
         val live = StreamSpecs.from(channel)
         val url = Catchup.buildUrl(channel.streamUrl, channel.catchupType, channel.catchupSource, program.start, program.stop)
@@ -1157,7 +1171,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         emAltaCache?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000L }?.let { return@withLock it.second }
         val lista = runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                c.http.newCall(okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
+                c.http.newCall(okhttp3.Request.Builder().url("https://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
                     if (!r.isSuccessful) null else (kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonArray)
                         ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
                 }
@@ -1309,9 +1323,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val vodProgress: StateFlow<Map<String, VodProgressEntity>> = repo.vod.observeProgress()
-        .map { list -> list.associateBy { it.id } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    /** Progresso do perfil infantil (separado do normal); muda ao salvar. */
+    private val kidsProgresso = MutableStateFlow(io.github.axon07.channelbox.data.ZarkKids.progressos(app))
+
+    // Progresso do perfil ATIVO: o normal vem do banco; o infantil, do armazenamento próprio do Kids.
+    // Retomar, barras de progresso e "Continuar assistindo" usam este fluxo, então ficam separados por perfil.
+    val vodProgress: StateFlow<Map<String, VodProgressEntity>> = combine(repo.vod.observeProgress(), kidsFlow, kidsProgresso) { banco, kids, kp ->
+        (if (kids) kp else banco).associateBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /** ZarkTV Mobile: "Continue assistindo" — filmes e séries com progresso, os mais recentes primeiro. */
     fun vodContinuar(): kotlinx.coroutines.flow.Flow<List<VodEntity>> = vodProgress.map { m ->
@@ -1351,7 +1370,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         if (ok) return url
         fun sid(n: String) = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().replace(Regex("[^a-z0-9]+"), "")
         val nome = settings.value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty()
-        return url.replace(Regex("""^https?://[^/]+"""), "http://tv.zarktvqx.cfd/v/" + sid(nome))
+        return url.replace(Regex("""^https?://[^/]+"""), "https://tv.zarktvqx.cfd/v/" + sid(nome))
     }
 
     /** Baixa filme/episódio para ver sem internet. Se o endereço direto recusar (404), usa o caminho do Web Play. */
@@ -1413,7 +1432,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 c.http.newCall(
-                    okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/acesso")
+                    okhttp3.Request.Builder().url("https://tv.zarktvqx.cfd/api/acesso")
                         .post(corpo.toRequestBody("application/json".toMediaType())).build()
                 ).execute().use { r ->
                     // Bloqueado no painel: fecha o app na hora, sem aviso.
@@ -1453,7 +1472,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             val final = if (ok) url else {
                 fun sid(n: String) = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().replace(Regex("[^a-z0-9]+"), "")
                 val nome = settings.value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty()
-                url.replace(Regex("""^https?://[^/]+"""), "http://tv.zarktvqx.cfd/v/" + sid(nome))
+                url.replace(Regex("""^https?://[^/]+"""), "https://tv.zarktvqx.cfd/v/" + sid(nome))
             }
             val foi = io.github.axon07.channelbox.data.Baixados.baixar(ctx, c.http, item, titulo, capa, final)
             showToast(if (foi) "Baixando \"$titulo\" — acompanhe em Perfil → Baixados" else "Download deste título ainda está em desenvolvimento")
@@ -1538,6 +1557,16 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         val exo = player.exo
         val pos = exo.currentPosition
         val dur = exo.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET && it > 0 } ?: 0L
+        val ctx = getApplication<Application>()
+        if (io.github.axon07.channelbox.data.ZarkKids.ativo(ctx)) {
+            // Perfil infantil: histórico/progresso próprios (não entram no do perfil normal).
+            when {
+                dur > 0 && pos >= dur * 0.95 -> io.github.axon07.channelbox.data.ZarkKids.salvarProgresso(ctx, null, apagarId = item.id)
+                pos > 15_000 -> io.github.axon07.channelbox.data.ZarkKids.salvarProgresso(ctx, VodProgressEntity(item.id, pos, dur, System.currentTimeMillis(), showId))
+            }
+            kidsProgresso.value = io.github.axon07.channelbox.data.ZarkKids.progressos(ctx)
+            return
+        }
         viewModelScope.launch {
             when {
                 dur > 0 && pos >= dur * 0.95 -> repo.clearProgress(item.id)
@@ -1666,7 +1695,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             // da ZarkTV busca o filme no IPTV e repassa. Resolve filme que dá 404 direto no aparelho.
             fun sid(n: String) = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().replace(Regex("[^a-z0-9]+"), "")
             val proxies = (mesmo.ifEmpty { listOfNotNull(servidores.firstOrNull { sv -> sid(sv.name) == sid(settings.value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty()) }) })
-                .map { "http://tv.zarktvqx.cfd/v/" + sid(it.name) }
+                .map { "https://tv.zarktvqx.cfd/v/" + sid(it.name) }
             (diretos + proxies).distinct()
         }
         player.verificarConta = { responder ->
@@ -1957,6 +1986,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Plays the channel from the provider's archive, starting at wall-clock time [from]. */
     private fun openArchive(ch: ChannelEntity, from: Long, paused: Boolean) {
+        if (!io.github.axon07.channelbox.data.ZarkKids.permiteCanal(getApplication(), ch.id)) { showToast("Canal não liberado no perfil infantil"); return }
         // Archive links are per minute on most providers (Xtream): open at the minute, then seek.
         val start = from - from % 60_000
         val end = maxOf(System.currentTimeMillis(), start + 60_000)
