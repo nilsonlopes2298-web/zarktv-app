@@ -106,7 +106,15 @@ object Aba {
     }
 }
 
-private val REGEX_KIDS = Regex("infantil|kids|desenho|crian|anima[cç][aã]o|disney|cartoon|pixar", RegexOption.IGNORE_CASE)
+/**
+ * Categorias da aba Desenhos. Antes: "infantil" não pegava "Infantis"/"Infanto", e "desenho"/"animação" deixava passar
+ * categorias adultas ("Desenhos Adultos", "Animação +18") e de anime. Agora: pega as variações e bloqueia adulto,
+ * anime e franquias que não são para criança (Marvel, Star Wars).
+ */
+internal val REGEX_KIDS = Regex(
+    "^(?!.*(adult|xxx|\\+18|18\\+|hentai|er[oó]tic|anime|marvel|star ?wars|terror|horror)).*(infant|kid|desenho|crian[cç]|anima[cç]|disney|cartoon|pixar|dreamworks|nick|discovery kids|gloob)",
+    RegexOption.IGNORE_CASE,
+)
 private val REGEX_ANIME = Regex("anime", RegexOption.IGNORE_CASE)
 private val REGEX_ADULTO = Regex("adult|xxx|\\+18|18\\+|hot|er[oó]tic", RegexOption.IGNORE_CASE)
 

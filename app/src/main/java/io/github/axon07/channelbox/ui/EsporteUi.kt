@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,8 +52,10 @@ private fun iniciais(nome: String): String {
 @Composable
 fun Escudo(url: String?, nome: String, tamanho: Int, modifier: Modifier = Modifier) {
     val (cor1, cor2) = remember(nome) { coresDoNome(nome) }
+    // Logo que não carregou (sem internet, link quebrado): fica o escudo desenhado, nunca um buraco vazio.
+    var falhou by remember(url) { mutableStateOf(false) }
     Box(modifier.size(tamanho.dp), contentAlignment = Alignment.Center) {
-        if (url == null) {
+        if (url == null || falhou) {
             Canvas(Modifier.size(tamanho.dp)) {
                 val w = size.width; val h = size.height
                 val p = Path().apply {
@@ -63,14 +68,15 @@ fun Escudo(url: String?, nome: String, tamanho: Int, modifier: Modifier = Modifi
                 drawRect(cor2.copy(alpha = 0.18f), topLeft = Offset(w * 0.12f, h * 0.36f), size = androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.12f))
             }
             Text(iniciais(nome), color = cor2, fontSize = (tamanho * 0.28f).sp, fontWeight = FontWeight.Black, maxLines = 1)
-        } else AsyncImage(url, nome, modifier = Modifier.size(tamanho.dp))
+        } else AsyncImage(url, nome, modifier = Modifier.size(tamanho.dp), onError = { falhou = true })
     }
 }
 
 /** Símbolo do campeonato: logo da fonte ou um selo redondo com a sigla. */
 @Composable
 fun LigaSimbolo(url: String?, nome: String, tamanho: Int = 18) {
-    if (url != null) AsyncImage(url, nome, modifier = Modifier.size(tamanho.dp))
+    var falhou by remember(url) { mutableStateOf(false) }
+    if (url != null && !falhou) AsyncImage(url, nome, modifier = Modifier.size(tamanho.dp), onError = { falhou = true })
     else {
         val (cor, _) = remember(nome) { coresDoNome(nome + "liga") }
         val sigla = remember(nome) {
