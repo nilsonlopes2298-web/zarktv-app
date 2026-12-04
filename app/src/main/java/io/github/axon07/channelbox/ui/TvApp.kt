@@ -2281,7 +2281,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 if (mode == Mode.HOME && allChannels.isEmpty() && refreshState is RefreshState.Running) ZarkCarregando(refreshState)
                 // ZarkTV: entrou mas o conteúdo não carregou (todos os DNS tentados): mostra o motivo, não uma tela vazia.
                 else if (mode == Mode.HOME && allChannels.isEmpty() && refreshState is RefreshState.Failed) ZarkErroConteudo(
-                    motivo = refreshState.message,
+                    motivo = (refreshState as? RefreshState.Failed)?.message.orEmpty(),
                     onTentar = { vm.refreshNow() },
                     onOutraConta = sairDaConta,
                 )
