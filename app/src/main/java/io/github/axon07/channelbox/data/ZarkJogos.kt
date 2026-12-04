@@ -21,7 +21,7 @@ object ZarkJogos {
         "uefa.champions", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "por.1", "arg.1", "uefa.europa", "fifa.world",
     )
 
-    data class Time(val nome: String, val logo: String?, val placar: String?)
+    data class Time(val nome: String, val logo: String?, val placar: String?, val penaltis: String? = null)
     data class Jogo(
         val id: String = "",
         val ligaSlug: String = "",

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,26 +97,34 @@ fun LigaSimbolo(url: String?, nome: String, tamanho: Int = 18) {
 fun FundoEstadio(modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width; val h = size.height
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF0B0D12), Color(0xFF12161F), Color(0xFF0B0D12))))
-        // Arquibancada: faixas escuras com pontinhos (público) bem discretos.
-        for (i in 0 until 5) {
-            val y = h * (0.10f + i * 0.07f)
-            drawRect(Color.White.copy(alpha = 0.025f + i * 0.006f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, h * 0.04f))
+        // Céu noturno e arquibancada escura.
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF05070C), Color(0xFF0E1320), Color(0xFF0A0D14))))
+        for (i in 0 until 6) {
+            val y = h * (0.14f + i * 0.055f)
+            drawRect(Color.White.copy(alpha = 0.018f + i * 0.005f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, h * 0.03f))
         }
-        // Refletores.
-        // Ficam fora do quadro (acima da borda): só o brilho aparece, sem pontos sobre o texto do campeonato.
-        for (x in listOf(0.08f, 0.36f, 0.64f, 0.92f)) {
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), center = Offset(w * x, -h * 0.02f), radius = w * 0.18f), radius = w * 0.18f, center = Offset(w * x, -h * 0.02f))
+        // Cones de luz dos refletores (dos cantos para o gramado).
+        for ((x0, x1) in listOf(0.02f to 0.42f, 0.98f to 0.58f)) {
+            val cone = Path().apply { moveTo(w * x0, 0f); lineTo(w * (x1 - 0.16f), h); lineTo(w * (x1 + 0.16f), h); close() }
+            drawPath(cone, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.015f)), startY = 0f, endY = h))
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), center = Offset(w * x0, 0f), radius = w * 0.10f), radius = w * 0.10f, center = Offset(w * x0, 0f))
         }
-        // Gramado em perspectiva.
+        // Gramado em perspectiva com faixas de corte.
         val topo = h * 0.50f
-        val campo = Path().apply { moveTo(w * 0.18f, topo); lineTo(w * 0.82f, topo); lineTo(w * 1.15f, h); lineTo(-w * 0.15f, h); close() }
-        drawPath(campo, Brush.verticalGradient(listOf(Color(0xFF0F2A17), Color(0xFF14361E)), startY = topo, endY = h))
-        val linha = Color.White.copy(alpha = 0.12f)
+        val campo = Path().apply { moveTo(w * 0.16f, topo); lineTo(w * 0.84f, topo); lineTo(w * 1.18f, h); lineTo(-w * 0.18f, h); close() }
+        drawPath(campo, Brush.verticalGradient(listOf(Color(0xFF123A1F), Color(0xFF1A4D29)), startY = topo, endY = h))
+        clipPath(campo) {
+            for (i in 0 until 6) {
+                val y0 = topo + (h - topo) * (i / 6f); val y1 = topo + (h - topo) * ((i + 0.5f) / 6f)
+                drawRect(Color.Black.copy(alpha = 0.10f), topLeft = Offset(-w, y0), size = androidx.compose.ui.geometry.Size(w * 3, y1 - y0))
+            }
+        }
+        val linha = Color.White.copy(alpha = 0.14f)
         drawPath(campo, linha, style = Stroke(width = 2f))
         drawLine(linha, Offset(w * 0.5f, topo), Offset(w * 0.5f, h), strokeWidth = 2f)
         drawOval(linha, topLeft = Offset(w * 0.40f, h * 0.66f), size = androidx.compose.ui.geometry.Size(w * 0.20f, h * 0.12f), style = Stroke(width = 2f))
-        // Véu escuro embaixo para o texto ler bem.
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE608090B)), startY = h * 0.35f, endY = h))
+        // Vinheta e véu embaixo para o texto ler bem.
+        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x99000000)), center = Offset(w / 2, h * 0.45f), radius = w * 0.75f))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE608090B)), startY = h * 0.40f, endY = h))
     }
 }

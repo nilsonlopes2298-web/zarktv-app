@@ -83,10 +83,11 @@ fun ZarkFundo(content: @Composable () -> Unit) {
 @Composable
 fun ZarkMarca(tamanho: Int = 34) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-        Text("▷", color = Palette.Accent, fontSize = (tamanho + 6).sp, fontWeight = FontWeight.Black)
-        Spacer(Modifier.width(10.dp))
+        // Mesma marca do cabeçalho do app: triângulo cheio + "Zark" branco e "TV"/"Play" vermelho, inclinados.
+        AppIcon(AppIcons.Play, tint = ZarkCores.Vermelho, size = (tamanho * 0.8f).dp)
+        Spacer(Modifier.width(4.dp))
         Text("Zark", color = Color.White, fontSize = tamanho.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
-        Text("TV", color = Palette.Accent, fontSize = tamanho.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
+        Text(ZarkAnimacao.nomeParte2, color = ZarkCores.Vermelho, fontSize = tamanho.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic)
     }
 }
 
@@ -453,7 +454,8 @@ fun ZarkLoginScreen(
     Box(Modifier.fillMaxSize().background(Color(0xFF070607))) {
         // TV / deitado: destaque do momento na tela inteira (detalhes à esquerda), login à direita.
         if (deitado) DestaqueEntrada(vm, tv = true, modifier = Modifier.fillMaxSize())
-        else FundoRiscosVermelhos()
+        // Celular em pé: banner cinematográfico do catálogo no topo (como no app original), formulário por cima.
+        else DestaqueEntrada(vm, tv = false, modifier = Modifier.fillMaxWidth().height(380.dp))
         if (deitado) {
             Row(
                 // imePadding: na Android TV o teclado sobe por baixo e o cartão sobe junto (o campo fica à vista).
@@ -479,14 +481,9 @@ fun ZarkLoginScreen(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    logoApp(60.dp)
-                    Text("Zark", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                    Text("TV", color = Palette.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Canais ao vivo, esportes, filmes e séries", color = Color(0xCCFFFFFF), fontSize = 14.sp)
-                Spacer(Modifier.height(22.dp))
+                Box(Modifier.align(Alignment.Start)) { ZarkMarca(26) }
+                // Espaço para o banner aparecer (título e informações do destaque) antes do formulário.
+                Spacer(Modifier.height(250.dp))
                 Box(Modifier.widthIn(max = 420.dp).fillMaxWidth()) { formulario() }
                 Spacer(Modifier.height(16.dp))
                 Text("Versão $versao", color = Color(0x66FFFFFF), fontSize = 11.sp)

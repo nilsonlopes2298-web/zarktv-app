@@ -82,7 +82,7 @@ object DestaquesEntrada {
         }
     }.getOrDefault(emptyList())
 
-    private fun salvar(ctx: Context, lista: List<SlideEntrada>) {
+    internal fun salvar(ctx: Context, lista: List<SlideEntrada>) {
         val json = buildJsonArray {
             lista.forEach { add(buildJsonObject { put("r", it.rotulo); put("t", it.titulo); put("m", it.meta); it.imagem?.let { i -> put("i", i) } }) }
         }
@@ -132,7 +132,8 @@ fun DestaqueEntrada(vm: TvViewModel, tv: Boolean, modifier: Modifier = Modifier,
         if (j == null) guardados else (guardados.take(1) + j + guardados.drop(1))
     }
     if (slides.isEmpty()) {
-        Box(modifier) { ParedeCapas() }
+        // Ainda sem catálogo guardado (primeiro acesso): fundo local, sem baixar imagem de terceiros.
+        Box(modifier) { FundoCinemaLocal(Modifier.fillMaxSize()) }
         return
     }
     val parado = remember { ZarkAnimacao.leve || ZarkAnimacao.semMovimento(ctx) }
@@ -147,14 +148,15 @@ fun DestaqueEntrada(vm: TvViewModel, tv: Boolean, modifier: Modifier = Modifier,
         Crossfade(slides[atual.coerceIn(0, slides.lastIndex)], animationSpec = tween(2_200, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "destaque") { s ->
             Box(Modifier.fillMaxSize()) {
                 if (s.jogo == null) {
+                    // Fundo local por baixo: se a capa não carregar (sem internet), a tela continua bonita.
+                    FundoCinemaLocal(Modifier.fillMaxSize())
                     AsyncImage(
                         s.imagem, s.titulo, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize().graphicsLayer { if (!parado) { scaleX = zoom; scaleY = zoom } },
                     )
                 } else {
-                    // Jogo: estádio à noite desenhado (escuro e vermelho) atrás dos escudos.
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A0608), Color(0xFF120607), ZarkAnimacao.fundo))))
-                    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x55E50914), Color.Transparent), radius = 900f)))
+                    // Jogo: o mesmo estádio desenhado da Central de Esportes.
+                    FundoEstadio(Modifier.fillMaxSize())
                 }
                 // Sombra para o texto e o login sempre ficarem legíveis.
                 if (tv) {
@@ -236,3 +238,17 @@ private fun Escudo(t: ZarkJogos.Time, tv: Boolean) {
 }
 
 private fun horaBr(ms: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
+
+/** Fundo cinematográfico local (sem imagem): preto, brilho vermelho suave e faixas de luz. */
+@Composable
+fun FundoCinemaLocal(modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF14070A), Color(0xFF0A0A0D), ZarkAnimacao.fundo)))
+        drawCircle(Brush.radialGradient(listOf(ZarkCores.Vermelho.copy(alpha = 0.28f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.8f, h * 0.2f), radius = w * 0.7f), radius = w * 0.7f, center = androidx.compose.ui.geometry.Offset(w * 0.8f, h * 0.2f))
+        for (i in 0 until 3) {
+            val x = w * (0.55f + i * 0.14f)
+            drawLine(Color.White.copy(alpha = 0.04f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x - w * 0.3f, h), strokeWidth = w * 0.05f)
+        }
+    }
+}

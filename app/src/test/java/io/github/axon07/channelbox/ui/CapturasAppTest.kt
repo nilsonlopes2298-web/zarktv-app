@@ -2,6 +2,8 @@ package io.github.axon07.channelbox.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import io.github.axon07.channelbox.App
 import io.github.axon07.channelbox.data.RefreshState
 import org.junit.Rule
@@ -33,9 +35,51 @@ abstract class CapturasAppBase(private val sufixo: String) {
 
     @Test fun a01_login() {
         val app = regra.activity.application as App
+        // Banner do login: destaques guardados do catálogo (sem imagem no teste: aparece o fundo local).
+        DestaquesEntrada.salvar(app, listOf(SlideEntrada("Em alta", "Duna: Parte Dois", "2024 · Filme · Ficção científica · 2h46")))
         val vm = TvViewModel(app)
         regra.setContent { ZarkLoginScreen(vm, RefreshState.Idle, {}, {}) }
         salvar("a01-login")
+    }
+
+    /** Catálogo de teste coerente: filmes e séries com ano, nota, data de entrada; progresso e favoritos reais no banco. */
+    private fun semear(app: App) {
+        val agora = System.currentTimeMillis() / 1000
+        fun v(id: String, kind: String, t: String, cat: String, ano: String, nota: String, diasAtras: Int) =
+            io.github.axon07.channelbox.data.VodEntity(id, "p1", kind, t, cat, "file:///sem-imagem/$id.jpg", if (kind == "series") null else "http://x/$id.mp4", null, null, 0, 0,
+                agora - diasAtras * 86400L, 0, "Sinopse de teste.", nota, ano)
+        val m = io.github.axon07.channelbox.data.VodKind.MOVIE; val s = io.github.axon07.channelbox.data.VodKind.SERIES
+        val itens = listOf(
+            v("f1", m, "Duna: Parte Dois", "Filmes | Ficção", "2024", "8.6", 3), v("f2", m, "Divertida Mente 2", "Filmes | Animação", "2025", "7.9", 1),
+            v("f3", m, "Oppenheimer", "Filmes | Drama", "2023", "8.4", 40), v("f4", m, "O Auto da Compadecida 2", "Filmes | Comédia", "2025", "7.2", 2),
+            v("f5", m, "Ainda Estou Aqui", "Filmes | Drama", "2025", "8.2", 5), v("f6", m, "Gladiador II", "Filmes | Ação", "2024", "6.9", 12),
+            v("s1", s, "The Last of Us", "Séries | Drama", "2025", "8.7", 2), v("s2", s, "Round 6", "Séries | Suspense", "2024", "8.0", 4),
+            v("s3", s, "Cidade de Deus: A Luta Não Para", "Séries | Drama", "2024", "7.8", 30), v("s4", s, "The Bear", "Séries | Comédia", "2025", "8.5", 6),
+        )
+        // Room não deixa gravar na linha principal: grava numa linha de fundo e espera.
+        kotlin.concurrent.thread { app.container.repository.vod.insertAllBlocking(itens) }.join()
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            app.container.repository.vod.saveProgress(io.github.axon07.channelbox.data.VodProgressEntity("f3", 62 * 60_000L, 180 * 60_000L, System.currentTimeMillis(), null))
+            app.container.repository.vod.saveProgress(io.github.axon07.channelbox.data.VodProgressEntity("s1e3", 20 * 60_000L, 52 * 60_000L, System.currentTimeMillis() - 1000, "s1"))
+        }
+        if (!io.github.axon07.channelbox.data.ZarkPrefs.favoritos(app).contains("s4")) io.github.axon07.channelbox.data.ZarkPrefs.alternarFavorito(app, "s4")
+        if (!io.github.axon07.channelbox.data.ZarkPrefs.favoritos(app).contains("f5")) io.github.axon07.channelbox.data.ZarkPrefs.alternarFavorito(app, "f5")
+    }
+
+    @Test fun a02_home() {
+        val app = regra.activity.application as App
+        semear(app)
+        val vm = TvViewModel(app)
+        val subAbas = listOf("Recomendações" to Aba.DESTAQUES, "Jogos" to Aba.JOGOS, "Filmes" to Aba.FILMES, "Séries" to Aba.SERIES, "Animes" to Aba.ANIME, "Desenhos" to Aba.KIDS)
+        regra.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
+                CabecalhoCel(false, subAbas, Aba.DESTAQUES, {}, {})
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecomendacoesCel(vm, {}, {}, {}, {}) }
+                BarraCelular(0, {}, {}, {})
+            }
+        }
+        Thread.sleep(800); regra.mainClock.advanceTimeBy(1_000)
+        salvar("a02-home")
     }
 }
 

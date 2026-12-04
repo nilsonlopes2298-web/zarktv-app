@@ -50,12 +50,8 @@ internal fun ArtePartida(j: ZarkJogos.Jogo, compacto: Boolean, temCanal: Boolean
         Column(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             when (j.estado) {
                 "pre" -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Escudo(j.casa.logo, j.casa.nome, escudo)
-                        Text("x", color = C.Texto2, fontSize = if (compacto) 22.sp else 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp))
-                        Escudo(j.fora.logo, j.fora.nome, escudo)
-                    }
-                    Text("Começa ${diaDoJogo(j.inicio).lowercase()} às ${horaJogo(j.inicio)}", color = C.Texto, fontSize = if (compacto) 13.sp else 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+                    // Escudos e horário já estão no placar ao lado: aqui só a contagem.
+                    Text("Faltam", color = C.Texto2, fontSize = if (compacto) 13.sp else 15.sp, fontWeight = FontWeight.Medium)
                     val rest = ((j.inicio - agora) / 1000).coerceAtLeast(0)
                     if (rest in 1..(48 * 3600)) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         BlocoTempo("%02d".format(rest / 3600), compacto); Text(":", color = C.Texto2, fontSize = 18.sp)

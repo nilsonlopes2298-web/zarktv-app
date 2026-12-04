@@ -107,6 +107,8 @@ const espn = {
         id: String(c.team.id || '').slice(0, 20), nome: corta(c.team.shortDisplayName || c.team.displayName || '?', 60),
         abrev: c.team.abbreviation || '', logo: c.team.logo || (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || null,
         placar: c.score === undefined || c.score === null || tipo.state === 'pre' ? null : String(c.score),
+        // Disputa de pênaltis (quando a fonte informa): só o número, nunca inventado.
+        penaltis: c.shootoutScore === undefined || c.shootoutScore === null ? null : String(c.shootoutScore).slice(0, 3),
       } : null;
       const casa = time(lado('home')), fora = time(lado('away'));
       const inicio = Date.parse(e.date);

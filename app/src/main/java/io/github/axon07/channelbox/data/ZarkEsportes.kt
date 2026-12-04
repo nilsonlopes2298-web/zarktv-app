@@ -175,7 +175,7 @@ object ZarkEsportes {
     private fun jogo(o: JsonObject): ZarkJogos.Jogo? {
         val liga = o["liga"] as? JsonObject
         val st = o["status"] as? JsonObject
-        fun time(e: JsonElement?): ZarkJogos.Time? = (e as? JsonObject)?.let { t -> ZarkJogos.Time(t.s("nome") ?: "?", t.s("logo"), t.s("placar")) }
+        fun time(e: JsonElement?): ZarkJogos.Time? = (e as? JsonObject)?.let { t -> ZarkJogos.Time(t.s("nome") ?: "?", t.s("logo"), t.s("placar"), t.s("penaltis")) }
         val inicio = o.s("inicioUtc")?.let { parseUtc(it) } ?: return null
         val estado = st?.s("estado") ?: "pre"
         return ZarkJogos.Jogo(

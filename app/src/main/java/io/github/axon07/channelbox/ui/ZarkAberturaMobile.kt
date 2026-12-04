@@ -219,8 +219,8 @@ internal fun AberturaQuadro(t: Float, leve: Boolean) {
             Spacer(Modifier.height(16.dp))
             val nome = fase(0.52f, 0.70f)
             Row(Modifier.graphicsLayer { alpha = nome; translationY = (1f - nome) * 8.dp.toPx() }) {
-                Text(ZarkAnimacao.nomeParte1, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 4f * (1f - nome)).sp)
-                Text(ZarkAnimacao.nomeParte2, color = ZarkAnimacao.corEfeito, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (1f + 4f * (1f - nome)).sp)
+                Text(ZarkAnimacao.nomeParte1, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = (4f * (1f - nome)).sp)
+                Text(ZarkAnimacao.nomeParte2, color = ZarkAnimacao.corEfeito, fontSize = 32.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = (4f * (1f - nome)).sp)
             }
             Spacer(Modifier.height(8.dp))
             val frase = fase(0.62f, 0.78f)

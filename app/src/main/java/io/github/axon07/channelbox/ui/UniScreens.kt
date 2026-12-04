@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -1175,6 +1176,7 @@ private fun JogoAberto(
                 Spacer(Modifier.height(16.dp))
                 if (compacto) BotoesPartidaCel(
                     j, canal != null, lembrete, onFull = { if (canal != null) onFull() }, onMudar = onMudar, onVoltar = onVoltar,
+                    temAlternativa = JogoOpcoes.nomes.value.size > 1,
                     onLembrar = {
                         lembrete = io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
                         vm.showToast(if (lembrete) "Vamos te avisar quando o jogo começar" else "Lembrete removido")
@@ -1185,7 +1187,8 @@ private fun JogoAberto(
                     if (j.estado == "post") PilulaTv(AppIcons.Close, "Voltar aos jogos", true, Modifier.fillMaxWidth().focusRequester(foco), onVoltar)
                     else PilulaTv(AppIcons.Grid, if (canal != null) "Tela cheia" else "Aguardando transmissão", canal != null, Modifier.fillMaxWidth().focusRequester(foco)) { if (canal != null) onFull() }
                     if (j.estado != "post") Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PilulaTv(AppIcons.Refresh, "Próximo canal", false, Modifier.weight(1f), onMudar)
+                        val alt = JogoOpcoes.nomes.value.size > 1
+                        PilulaTv(AppIcons.Refresh, if (alt) "Próximo canal" else "Sem outro canal", false, Modifier.weight(1f).graphicsLayer { alpha = if (alt) 1f else 0.45f }) { if (alt) onMudar() }
                         if (j.estado == "pre") PilulaTv(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f)) {
                             lembrete = io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
                             vm.showToast(if (lembrete) "Vamos te avisar quando o jogo começar" else "Lembrete removido")
@@ -1289,30 +1292,73 @@ private fun JogoAberto(
 @Composable
 internal fun AbaLances(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
     Column(Modifier.fillMaxWidth()) {
-        // Legenda que quebra linha no celular (antes "Substituição" saía letra por letra).
+        // Antes do jogo não existe lance: mesmo que a fonte mande algo estranho, não mostra.
+        if (j.estado == "pre") {
+            Text("O jogo ainda não começou. Os lances aparecem aqui assim que a bola rolar.", color = ZarkCores.Texto2, fontSize = 14.sp)
+            return@Column
+        }
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Legenda(Color.White, "Gol")
-            Legenda(Color(0xFFE53935), "Vermelho")
-            Legenda(Color(0xFFFDD835), "Amarelo")
-            Legenda(Color(0xFF66BB6A), "Substituição")
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Gol", "Cartão amarelo", "Cartão vermelho", "Substituição").forEach { t ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconeLance(t, 14); Spacer(Modifier.width(5.dp))
+                    Text(when (t) { "Cartão amarelo" -> "Amarelo"; "Cartão vermelho" -> "Vermelho"; else -> t }, color = ZarkCores.Texto2, fontSize = 12.sp, maxLines = 1)
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
-        if (d.lances.isEmpty()) Text(if (j.estado == "pre") "O jogo ainda não começou." else "Nenhum lance registrado ainda.", color = Color(0xB3FFFFFF), fontSize = 14.sp)
+        if (d.lances.isEmpty()) Text("Nenhum lance registrado ainda.", color = ZarkCores.Texto2, fontSize = 14.sp)
         d.lances.forEach { l ->
-            val cor = when (l.tipo) { "Gol" -> Color.White; "Cartão vermelho" -> Color(0xFFE53935); "Cartão amarelo" -> Color(0xFFFDD835); else -> Color(0xFF66BB6A) }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                horizontalArrangement = if (l.casa) Arrangement.Start else Arrangement.End,
-            ) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = if (l.casa) Arrangement.Start else Arrangement.End) {
                 Row(
-                    Modifier.background(ZarkCores.Superficie2, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.background(ZarkCores.Superficie2, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(width = 10.dp, height = 14.dp).background(cor, RoundedCornerShape(2.dp)))
+                    Text(l.minuto, color = ZarkCores.Texto2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
-                    Text("${l.minuto}  ${l.tipo} · ${l.jogador}", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconeLance(l.tipo, 16)
+                    Spacer(Modifier.width(8.dp))
+                    Text(l.jogador, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+}
+
+/** Ícone do lance desenhado em vetor: bola (gol), cartão amarelo/vermelho, setas (substituição). */
+@Composable
+internal fun IconeLance(tipo: String, tamanho: Int) {
+    androidx.compose.foundation.Canvas(Modifier.size(tamanho.dp)) {
+        val w = size.width; val h = size.height
+        when {
+            tipo.contains("amarelo", true) || tipo.contains("vermelho", true) -> {
+                val cor = if (tipo.contains("amarelo", true)) Color(0xFFFACC15) else Color(0xFFEF4444)
+                rotate(8f) {
+                    drawRoundRect(cor, topLeft = androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.06f), size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.88f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.08f))
+                }
+            }
+            tipo.contains("Gol", true) -> {
+                val r = w * 0.46f; val c = androidx.compose.ui.geometry.Offset(w / 2, h / 2)
+                drawCircle(Color.White, r, c)
+                // pentágono central e costuras
+                val p = androidx.compose.ui.graphics.Path()
+                for (i in 0 until 5) {
+                    val a = Math.toRadians((-90 + i * 72).toDouble())
+                    val x = c.x + r * 0.42f * kotlin.math.cos(a).toFloat(); val y = c.y + r * 0.42f * kotlin.math.sin(a).toFloat()
+                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                    drawLine(Color(0xFF111111), androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset(c.x + r * kotlin.math.cos(a).toFloat(), c.y + r * kotlin.math.sin(a).toFloat()), strokeWidth = w * 0.06f)
+                }
+                p.close(); drawPath(p, Color(0xFF111111))
+            }
+            else -> {
+                // Substituição: seta verde para dentro e vermelha para fora
+                val s = w * 0.12f
+                drawLine(Color(0xFF22C55E), androidx.compose.ui.geometry.Offset(w * 0.30f, h * 0.85f), androidx.compose.ui.geometry.Offset(w * 0.30f, h * 0.20f), strokeWidth = s)
+                drawLine(Color(0xFF22C55E), androidx.compose.ui.geometry.Offset(w * 0.30f, h * 0.15f), androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.38f), strokeWidth = s)
+                drawLine(Color(0xFF22C55E), androidx.compose.ui.geometry.Offset(w * 0.30f, h * 0.15f), androidx.compose.ui.geometry.Offset(w * 0.48f, h * 0.38f), strokeWidth = s)
+                drawLine(Color(0xFFEF4444), androidx.compose.ui.geometry.Offset(w * 0.70f, h * 0.15f), androidx.compose.ui.geometry.Offset(w * 0.70f, h * 0.80f), strokeWidth = s)
+                drawLine(Color(0xFFEF4444), androidx.compose.ui.geometry.Offset(w * 0.70f, h * 0.85f), androidx.compose.ui.geometry.Offset(w * 0.52f, h * 0.62f), strokeWidth = s)
+                drawLine(Color(0xFFEF4444), androidx.compose.ui.geometry.Offset(w * 0.70f, h * 0.85f), androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.62f), strokeWidth = s)
             }
         }
     }
@@ -1374,7 +1420,7 @@ internal fun AbaEstatisticas(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo,
             Text(j.fora.nome, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
-        if (d.estat.isEmpty()) Text("As estatísticas aparecem com o jogo em andamento.", color = Color.White, fontSize = 15.sp)
+        if (j.estado == "pre" || d.estat.isEmpty()) { Text("As estatísticas aparecem com o jogo em andamento.", color = ZarkCores.Texto2, fontSize = 14.sp); return@Column }
         d.estat.forEach { e ->
             val c = e.casa.replace("%", "").toFloatOrNull() ?: 0f
             val f = e.fora.replace("%", "").toFloatOrNull() ?: 0f
@@ -1495,11 +1541,12 @@ internal fun PilulaTv(icone: ImageVector, label: String, destaque: Boolean, modi
  * secundárias ficam lado a lado embaixo. Depois do jogo só sobra "Voltar".
  */
 @Composable
-internal fun BotoesPartidaCel(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, temCanal: Boolean, lembrete: Boolean, onFull: () -> Unit, onMudar: () -> Unit, onVoltar: () -> Unit, onLembrar: () -> Unit) {
+internal fun BotoesPartidaCel(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, temCanal: Boolean, lembrete: Boolean, onFull: () -> Unit, onMudar: () -> Unit, onVoltar: () -> Unit, onLembrar: () -> Unit, temAlternativa: Boolean = true) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (j.estado != "post") PilulaJogo(AppIcons.Grid, if (temCanal) "Tela cheia" else "Aguardando transmissão", temCanal, Modifier.fillMaxWidth(), onFull)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (j.estado != "post") PilulaJogo(AppIcons.Refresh, "Outro canal", false, Modifier.weight(1f), onMudar)
+            // Sem outro canal confirmado, o botão fica apagado e não faz nada (antes "trocava" para o mesmo canal).
+            if (j.estado != "post") PilulaJogo(AppIcons.Refresh, "Outro canal", false, Modifier.weight(1f).graphicsLayer { alpha = if (temAlternativa) 1f else 0.38f }) { if (temAlternativa) onMudar() }
             if (j.estado == "pre") PilulaJogo(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f), onLembrar)
             PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f), onVoltar)
         }
@@ -1746,8 +1793,9 @@ private fun CapaCel(vm: TvViewModel, item: VodEntity, modifier: Modifier = Modif
     val novo = item.added > 0 && System.currentTimeMillis() / 1000 - item.added < 7 * 86400
     Column(modifier.clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(ElevadoCel)) {
+            // Capa desenhada por baixo: aparece enquanto a imagem carrega ou se ela falhar (nunca um quadro vazio).
+            CapaGerada(item.title, Modifier.fillMaxSize())
             if (!item.poster.isNullOrBlank()) CapaLeve(item.poster, item.title, Modifier.fillMaxSize())
-            else Text(iniciaisCel(item.title), color = Texto3, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             Column(Modifier.align(Alignment.TopStart).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (novo) Text(if (item.kind == VodKind.SERIES) "Episódio novo" else "Novo", color = Texto1, fontSize = 11.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.background(Color(0xE60F0F10), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
@@ -1764,6 +1812,16 @@ private fun CapaCel(vm: TvViewModel, item: VodEntity, modifier: Modifier = Modif
         }
         Spacer(Modifier.height(8.dp))
         Text(item.title, color = Texto1, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Capa local: degradê com a cor do título e o nome escrito, no formato de pôster. */
+@Composable
+internal fun CapaGerada(titulo: String, modifier: Modifier) {
+    val h = titulo.hashCode()
+    val cor = remember(titulo) { Color.hsv(((h ushr 1) % 360).toFloat(), 0.45f, 0.38f) }
+    Box(modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(cor, Color(0xFF101014)))), contentAlignment = Alignment.BottomStart) {
+        Text(titulo, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp, modifier = Modifier.padding(8.dp))
     }
 }
 
@@ -1802,6 +1860,7 @@ private fun CarrosselCel(vm: TvViewModel, itens: List<Pair<VodEntity, String>>, 
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                     .background(CartaoCel).clickable { onOpen(item) }
             ) {
+                FundoCinemaLocal(Modifier.fillMaxSize())
                 AsyncImage(
                     fundo ?: item.poster, item.title, contentScale = ContentScale.Crop,
                     alignment = if (fundo != null) Alignment.Center else Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
@@ -1814,8 +1873,17 @@ private fun CarrosselCel(vm: TvViewModel, itens: List<Pair<VodEntity, String>>, 
                         .background(Color(0xCC0F0F10), RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp)) {
-                    Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 24.sp)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp)) {
+                    Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 24.sp)
+                    val meta = listOfNotNull(
+                        item.year?.takeIf { it.length == 4 }, if (item.kind == VodKind.SERIES) "Série" else "Filme",
+                        item.rating?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                    ).joinToString(" · ")
+                    Text(meta, color = Texto2, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ZarkBotao("Assistir agora", icone = AppIcons.Play) { onOpen(item) }
+                        ZarkBotao(if (fav) "Na minha lista" else "Minha lista", principal = false, icone = if (fav) AppIcons.EstrelaCheia else AppIcons.Estrela) { fav = vm.zarkFavoritar(item) }
+                    }
                 }
             }
         }
@@ -1831,7 +1899,7 @@ private fun CarrosselCel(vm: TvViewModel, itens: List<Pair<VodEntity, String>>, 
 
 /** Início → Recomendações, na mesma ordem do Web Play. */
 @Composable
-private fun RecomendacoesCel(
+internal fun RecomendacoesCel(
     vm: TvViewModel,
     onOpen: (VodEntity) -> Unit,
     onTab: (Int) -> Unit,
@@ -1863,13 +1931,30 @@ private fun RecomendacoesCel(
             }
         }
         if (continuar.isNotEmpty()) item {
+            // Progresso real: posição salva pelo player (vod_progress), nada estimado.
+            val progresso by vm.vodProgress.collectAsState()
             Column {
-                TituloCel("Continue Assistindo", onTodos = null)
+                TituloCel("Continuar assistindo", onTodos = null)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(continuar, key = { it.id }) { item -> CapaCel(vm, item, Modifier.width(150.dp)) { onOpen(item) } }
+                    items(continuar, key = { it.id }) { item ->
+                        val p = progresso.values.filter { it.id == item.id || it.showId == item.id }.maxByOrNull { it.updated }
+                        val frac = if (p != null && p.duration > 0) (p.position.toFloat() / p.duration).coerceIn(0f, 1f) else null
+                        Column(Modifier.width(150.dp)) {
+                            CapaCel(vm, item, Modifier.fillMaxWidth()) { onOpen(item) }
+                            if (frac != null) Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(VermelhoCel))
+                            }
+                            if (p != null && p.duration > 0) Text("faltam ${((p.duration - p.position) / 60_000).coerceAtLeast(1)} min", color = Texto3, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
                 }
             }
+        }
+        item {
+            val minhaF by remember { vm.vodTop(VodKind.MOVIE, VOD_FAVORITOS, 30) }.collectAsState(initial = emptyList())
+            val minhaS by remember { vm.vodTop(VodKind.SERIES, VOD_FAVORITOS, 30) }.collectAsState(initial = emptyList())
+            FileiraVodCel(vm, "Minha lista", (minhaS + minhaF).takeIf { it.isNotEmpty() } ?: emptyList(), onOpen, null)
         }
         if (canais.isNotEmpty()) item {
             Column {
@@ -1884,7 +1969,8 @@ private fun RecomendacoesCel(
             val top by remember { vm.vodTop10(null) }.collectAsState(initial = null)
             top?.takeIf { it.isNotEmpty() }?.let { lista ->
                 Column {
-                    TituloCel("Top 10 de hoje", onTodos = null)
+                    // Ordem: o que está em alta no ZarkTV (site) e, depois, a nota informada pelo servidor.
+                    TituloCel("Em alta e mais bem avaliados", onTodos = null)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(lista.size, key = { lista[it].id }) { i ->
@@ -1901,7 +1987,21 @@ private fun RecomendacoesCel(
             val pq by remember { vm.vodPorqueAssistiu(null) }.collectAsState(initial = null)
             pq?.let { (titulo, lista) -> FileiraVodCel(vm, "Porque você assistiu $titulo", lista, onOpen, null) }
         }
-        item { FileiraVodCel(vm, "Filmes em Alta", filmes, onOpen) { onTab(Aba.FILMES) } }
+        // Lançamentos: filmes do ano atual ou do anterior (ano informado pelo servidor).
+        item {
+            val ano = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val noBanner = destaques.map { it.first.id }.toSet()
+            FileiraVodCel(vm, "Lançamentos", filmes?.filter { (it.year?.toIntOrNull() ?: 0) >= ano - 1 && it.id !in noBanner }, onOpen) { onTab(Aba.FILMES) }
+        }
+        // Episódios novos: séries que o servidor atualizou nos últimos 7 dias.
+        item {
+            val agoraS = System.currentTimeMillis() / 1000
+            FileiraVodCel(vm, "Episódios novos", series?.filter { it.added > 0 && agoraS - it.added < 7 * 86400 }, onOpen) { onTab(Aba.SERIES) }
+        }
+        item {
+            val noBanner = destaques.map { it.first.id }.toSet()
+            FileiraVodCel(vm, "Adicionados recentemente", filmes?.filter { it.id !in noBanner }?.sortedByDescending { it.added }, onOpen) { onTab(Aba.FILMES) }
+        }
         item { FileiraVodCel(vm, "Séries", series, onOpen) { onTab(Aba.SERIES) } }
         if (filmes?.isEmpty() == true && series?.isEmpty() == true) item {
             Column(Modifier.padding(horizontal = 12.dp)) {
@@ -2430,7 +2530,8 @@ internal fun statusAoVivo(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): S
 
 /** Encerrado: indica prorrogação e pênaltis quando a fonte informa. */
 internal fun statusFinal(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): String = when {
-    j.codigo.contains("PEN", true) -> "Encerrado (pênaltis)"
+    j.codigo.contains("PEN", true) || j.casa.penaltis != null ->
+        if (j.casa.penaltis != null && j.fora.penaltis != null) "Pênaltis: ${j.casa.penaltis} x ${j.fora.penaltis}" else "Encerrado (pênaltis)"
     j.codigo.contains("AET", true) || j.codigo.contains("EXTRA", true) -> "Encerrado (prorrogação)"
     j.codigo.contains("CANCEL", true) -> "Cancelado"
     else -> "Encerrado"
@@ -2444,7 +2545,7 @@ internal fun CabecalhoCel(naTv: Boolean, subAbas: List<Pair<String, Int>>, tab: 
         AppIcon(AppIcons.Play, tint = VermelhoCel, size = 22.dp)
         Spacer(Modifier.width(2.dp))
         Text("Zark", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-        Text("TV", color = VermelhoCel, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        Text(ZarkAnimacao.nomeParte2, color = VermelhoCel, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
         Spacer(Modifier.width(12.dp))
         Row(
             Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(ElevadoCel)
