@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.axon07.channelbox.data.ZarkJogos
 import org.junit.Rule
@@ -31,14 +28,19 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
 class CapturasTest {
-    @get:Rule val regra = createComposeRule()
+    @get:Rule val regra = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private fun salvar(nome: String) {
         regra.waitForIdle()
         regra.mainClock.advanceTimeBy(1_500) // deixa as animações de entrada terminarem
-        val bmp = regra.onRoot().captureToImage().asAndroidBitmap()
+        // Desenha a janela inteira num bitmap (a captura padrão do Compose trava no Robolectric).
+        var bmp: Bitmap? = null
+        regra.runOnUiThread {
+            val v = regra.activity.window.decorView.rootView
+            bmp = Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+        }
         val dir = File("build/capturas").apply { mkdirs() }
-        File(dir, "$nome.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$nome.png").outputStream().use { bmp!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private val agora = System.currentTimeMillis()
