@@ -359,3 +359,31 @@ test('trava: um segundo processo vivo na mesma pasta não grava por cima', () =>
   const m = criarMotor({ dadosDir: dir, fetch: async () => ({}), ligas: [{ id: 'bra.1', nome: 'A' }], log: () => {} });
   assert.strictEqual(m.saude().arquivo.gravando, false);
 });
+
+// ---- Provedores substituíveis e partidas manuais ----
+const { lerLinhaManual } = require('../esportes');
+
+test('partida manual: lê a linha, não inventa placar e recusa linha inválida', () => {
+  const j = lerLinhaManual('2026-12-10 21:30 | Copa da Cidade | Time A x Time B');
+  assert.equal(j.liga.nome, 'Copa da Cidade');
+  assert.equal(j.status.estado, 'pre');
+  assert.equal(j.casa.placar, null);
+  assert.equal(j.inicioUtc, '2026-12-11T00:30:00.000Z');
+  const fim = lerLinhaManual('2026-12-10 21:30 | Copa | Time A x Time B | post | 2-1');
+  assert.equal(fim.casa.placar, '2'); assert.equal(fim.fora.placar, '1');
+  assert.equal(lerLinhaManual('qualquer coisa'), null);
+  assert.equal(lerLinhaManual('2026-12-10 21:30 | Copa | só um time'), null);
+});
+
+test('sem fonte externa (provedor nenhum): não consulta nada e mostra as partidas manuais', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'esp-'));
+  let chamadas = 0;
+  const motor = criarMotor({ dadosDir: dir, provedor: 'nenhum', semGravar: true, fetch: async () => { chamadas++; throw new Error('não devia consultar'); },
+    agora: () => Date.parse('2026-12-10T15:00:00Z'), partidasManuais: () => ['2026-12-10 21:30 | Copa da Cidade | Time A x Time B'] });
+  await motor.passo();
+  assert.equal(chamadas, 0);
+  const lista = motor.jogosDoDia({ data: '2026-12-10' });
+  assert.equal(lista.length, 1); assert.equal(lista[0].manual, true); assert.equal(lista[0].desatualizado, false);
+  assert.equal(await motor.detalhes('qualquer'), null);
+  assert.equal(motor.calendario().dias.find((d) => d.data === '2026-12-10').jogos, 1);
+});

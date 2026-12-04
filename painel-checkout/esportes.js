@@ -171,7 +171,42 @@ const espn = {
   },
 };
 
-const PROVEDORES = { espn };
+/**
+ * Provedores substituíveis: cada um implementa urlPlacar/lerPlacar/urlDetalhes/lerDetalhes.
+ * "nenhum": nenhuma fonte externa (ex.: sem autorização comercial). A Central continua com as partidas manuais
+ * cadastradas no painel e com os últimos dados guardados; TV, filmes e séries não dependem disto.
+ */
+const nenhum = { id: 'nenhum', nome: 'Nenhuma fonte externa (desligada)' };
+const PROVEDORES = { espn, nenhum };
+
+/**
+ * Partida manual, uma por linha no painel:  AAAA-MM-DD HH:MM | Campeonato | Casa x Fora | estado | placar
+ * estado (opcional): pre, in ou post (padrão pre). placar (opcional): "2-1". Hora no fuso de Fortaleza.
+ * Nunca inventa placar: sem placar informado, o jogo fica sem placar.
+ */
+function lerLinhaManual(linha, tz = FUSO_PADRAO) {
+  const p = String(linha || '').split('|').map((x) => x.trim());
+  if (p.length < 3) return null;
+  const m = /^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})$/.exec(p[0]);
+  const times = p[2].split(/\s+x\s+/i).map((x) => x.trim()).filter(Boolean);
+  if (!m || times.length !== 2 || !p[1]) return null;
+  if (tz !== FUSO_PADRAO) return null;
+  const inicio = Date.parse(`${m[1]}T${m[2].padStart(2, '0')}:${m[3]}:00-03:00`);
+  if (Number.isNaN(inicio)) return null;
+  const estado = ['pre', 'in', 'post'].includes((p[3] || '').toLowerCase()) ? p[3].toLowerCase() : 'pre';
+  const pl = /^(\d{1,2})\s*[-x]\s*(\d{1,2})$/i.exec(p[4] || '');
+  const corta = (v) => v.slice(0, 60);
+  const id = 'm' + require('crypto').createHash('sha1').update(`${m[1]} ${m[2]}:${m[3]}|${times[0]}|${times[1]}`).digest('hex').slice(0, 12);
+  return {
+    id, manual: true,
+    liga: { id: 'manual', nome: corta(p[1]), logo: null },
+    inicioUtc: new Date(inicio).toISOString(),
+    status: { estado, codigo: 'MANUAL', relogio: '', texto: '' },
+    casa: { id: '', nome: corta(times[0]), abrev: '', logo: null, placar: estado !== 'pre' && pl ? pl[1] : null },
+    fora: { id: '', nome: corta(times[1]), abrev: '', logo: null, placar: estado !== 'pre' && pl ? pl[2] : null },
+    canais: [],
+  };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Motor
@@ -195,7 +230,11 @@ function criarMotor(opcoes = {}) {
   const arquivo = path.join(dir, 'esportes.json');
   const buscar = opcoes.fetch || globalThis.fetch;
   const agora = opcoes.agora || (() => Date.now());
-  const provedor = PROVEDORES[opcoes.provedor || 'espn'];
+  const provedor = PROVEDORES[opcoes.provedor || 'espn'] || PROVEDORES.nenhum;
+  // Partidas cadastradas à mão no painel (linhas de texto); somadas às da fonte externa, se houver.
+  const linhasManuais = opcoes.partidasManuais || (() => []);
+  function manuais() { return (linhasManuais() || []).map((l) => lerLinhaManual(l)).filter(Boolean); }
+  const versaoManuais = () => require('crypto').createHash('sha1').update(JSON.stringify(linhasManuais() || [])).digest('hex').slice(0, 8);
   const ligas = opcoes.ligas || LIGAS;
   const iv = { ...INTERVALOS_PADRAO, ...(opcoes.intervalos || {}) };
   const timeoutMs = opcoes.timeoutMs || 10_000;
@@ -396,7 +435,7 @@ function criarMotor(opcoes = {}) {
   let rodando = false;
   /** Um passo do agendador: consulta as ligas cujo prazo venceu (no máximo 4 por vez). */
   async function passo() {
-    if (rodando) return;
+    if (rodando || provedor.id === 'nenhum') return;
     rodando = true;
     try {
       const t = agora();
@@ -470,12 +509,12 @@ function criarMotor(opcoes = {}) {
   function jogosDoDia({ data, tz = FUSO_PADRAO, liga = null, aoVivo = false } = {}) {
     const dia = data || dataLocal(agora(), tz);
     const ordem = { in: 0, pre: 1, post: 2 };
-    const lista = Object.values(estado.jogos)
+    const lista = [...Object.values(estado.jogos), ...manuais()]
       .filter((j) => dataLocal(Date.parse(j.inicioUtc), tz) === dia)
       .filter((j) => !liga || j.liga.id === liga)
       .filter((j) => !aoVivo || j.status.estado === 'in')
       .sort((a, b) => (ordem[a.status.estado] - ordem[b.status.estado]) || (Date.parse(a.inicioUtc) - Date.parse(b.inicioUtc)));
-    return lista.map((j) => ({ ...j, relevancia: relevancia(j), desatualizado: desatualizadoDaLiga(j.liga.id) }));
+    return lista.map((j) => ({ ...j, relevancia: relevancia(j), desatualizado: j.manual ? false : desatualizadoDaLiga(j.liga.id) }));
   }
 
   function calendario(tz = FUSO_PADRAO) {
@@ -483,7 +522,7 @@ function criarMotor(opcoes = {}) {
     const dias = [];
     for (let i = -1; i <= 7; i++) {
       const d = somarDias(hoje, i);
-      const doDia = Object.values(estado.jogos).filter((j) => dataLocal(Date.parse(j.inicioUtc), tz) === d);
+      const doDia = [...Object.values(estado.jogos), ...manuais()].filter((j) => dataLocal(Date.parse(j.inicioUtc), tz) === d);
       dias.push({ data: d, jogos: doDia.length, aoVivo: doDia.filter((j) => j.status.estado === 'in').length });
     }
     return { hoje, fuso: tz, dias };
@@ -501,6 +540,8 @@ function criarMotor(opcoes = {}) {
       : t - fim > 0 && d && d.final ? Infinity // encerrado e já com a versão final: não consulta mais
       : 10 * 60_000;
     if (d && t - Date.parse(d.atualizadoEm) < validade) { m.cacheHit++; return d; }
+    // Sem fonte externa: devolve o último guardado (marcado como desatualizado) ou nada; nunca consulta.
+    if (!provedor.urlResumo) return d ? { ...d, desatualizado: true } : null;
     m.cacheMiss++;
     try {
       const raiz = await pegarJson(provedor.urlResumo(j.liga.id, id));
@@ -535,7 +576,7 @@ function criarMotor(opcoes = {}) {
   }
 
   return {
-    versao: () => versao,
+    versao: () => versao + '.' + versaoManuais(),
     _disjuntor: disjuntor,
     iniciar, parar, passo, atualizarLiga, jogosDoDia, calendario, detalhes, saude, gravar,
     jogo: (id) => estado.jogos[id] || null,
@@ -649,4 +690,4 @@ async function rotasEsportes(req, res, { motor, ativo, ip, canaisPainel = () => 
   return true;
 }
 
-module.exports = { criarMotor, rotasEsportes, dataLocal, somarDias, fusoValido, LIGAS, PROVEDORES, INTERVALOS_PADRAO, FUSO_PADRAO, PREFIXO };
+module.exports = { criarMotor, rotasEsportes, lerLinhaManual, dataLocal, somarDias, fusoValido, LIGAS, PROVEDORES, INTERVALOS_PADRAO, FUSO_PADRAO, PREFIXO };

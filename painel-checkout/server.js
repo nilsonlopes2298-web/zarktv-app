@@ -758,7 +758,13 @@ const LIGAS_JOGOS = ['bra.1', 'bra.2', 'conmebol.libertadores', 'conmebol.sudame
 let esportes = null;
 try { esportes = require('./esportes'); } catch (e) { console.error('Motor esportivo indisponível (esportes.js):', e.message); }
 const motorLigado = () => !!esportes && (process.env.MOTOR_ESPORTIVO === '1' || config().motorEsportivo === true);
-const motor = esportes ? esportes.criarMotor({ dadosDir: DADOS, destaques: () => new Set(extras().destaques || []) }) : null;
+// Fonte esportiva substituível: ZARK_FONTE_ESPORTES=espn (padrão) ou nenhum (sem fonte externa — só partidas
+// cadastradas à mão no painel). Partidas manuais vêm de extras().partidasManuais (uma por linha).
+const motor = esportes ? esportes.criarMotor({
+  dadosDir: DADOS, destaques: () => new Set(extras().destaques || []),
+  provedor: process.env.ZARK_FONTE_ESPORTES || 'espn',
+  partidasManuais: () => extras().partidasManuais || [],
+}) : null;
 if (motorLigado()) motor.iniciar();
 // Ao parar o serviço (systemctl stop/restart), grava o cache do motor antes de sair.
 for (const sinal of ['SIGTERM', 'SIGINT']) process.once(sinal, () => { try { if (motor) motor.parar(); } finally { process.exit(0); } });
@@ -894,6 +900,12 @@ ${servidores.map((s) => '<code>' + esc(s) + ': NOME</code>').join(' ')}. Vale na
 "Fixar" coloca o jogo como destaque do dia.</p>
 <table><tr><th>Placar/hora</th><th>Jogo</th><th>Canal confirmado?</th><th>Canal do jogo</th><th>Destaque</th></tr>${linhas || '<tr><td colspan="5">Nenhum jogo com esse filtro.</td></tr>'}</table>
 ${linhas ? '<button>Salvar</button>' : ''}</form>
+<form class="card" method="post" action="/checkout/admin/esportes/manuais"><h2>Partidas cadastradas à mão</h2>
+<p class="dica">Uma por linha: <code>AAAA-MM-DD HH:MM | Campeonato | Casa x Fora | estado | placar</code>. Hora de Fortaleza.
+Estado (opcional): pre, in ou post. Placar (opcional, ex.: 2-1) — sem placar, o app não mostra placar. Fonte externa atual:
+<b>${esc(h.provedor.nome)}</b>.</p>
+<textarea name="linhas" rows="6" style="width:100%">${esc((e.partidasManuais || []).join('\n'))}</textarea>
+<button>Salvar partidas</button></form>
 <div class="card"><h2>Canais com falha (últimas 3 h)</h2><p class="dica">Clientes diferentes com canal sem abrir, pelos relatórios dos apps.</p>
 <table><tr><th>Servidor · canal</th><th>Clientes</th></tr>${topFalhas || '<tr><td colspan="2">Nenhuma falha registrada.</td></tr>'}</table></div>
 <div class="card"><h2>Fonte por campeonato</h2><table><tr><th>Campeonato</th><th>Última atualização</th><th>Situação</th><th>Próxima</th></tr>
@@ -1171,6 +1183,13 @@ async function rotas(req, res) {
     if (req.method === 'GET' && rota === '/checkout/admin/esportes') {
       if (!motor || !motorLigado()) return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
       return enviar(res, 200, paginaControleEsportivo(url.searchParams));
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/esportes/manuais') {
+      const b = await lerCorpo(req, 100_000);
+      // Só guarda linhas válidas (as inválidas são descartadas) — no máximo 200.
+      const linhas = String(b.linhas || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && esportes.lerLinhaManual(l)).slice(0, 200);
+      salvarExtras({ ...extras(), partidasManuais: linhas });
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin/esportes?ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/esportes/salvar') {
       const b = await lerCorpo(req, 300_000);
