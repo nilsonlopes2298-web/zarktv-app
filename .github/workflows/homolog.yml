@@ -22,6 +22,12 @@ jobs:
         run: ./gradlew --no-daemon testUnicoDebugUnitTest
       - name: APKs de homologação (TV, celular e ZarkPlay)
         run: ./gradlew --no-daemon assembleTvHomolog assembleMobileHomolog assembleZarkplayHomolog
+      # Confere que a versão Release também compila (o mesmo que o Build APK faz). Os APKs Release NÃO são enviados
+      # como artefato: só a homologação é distribuída para teste interno.
+      - name: Compilação Release (só verificação, sem publicar)
+        run: |
+          /usr/bin/time -v ./gradlew --no-daemon assembleMobileRelease assembleTvRelease assembleZarkplayRelease 2> tempo.txt || { tail -40 tempo.txt; exit 1; }
+          grep -E "Maximum resident set size|Elapsed" tempo.txt
       - uses: actions/upload-artifact@v4
         with:
           name: apks-homologacao
