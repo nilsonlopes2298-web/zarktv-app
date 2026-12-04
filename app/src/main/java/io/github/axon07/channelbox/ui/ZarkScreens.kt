@@ -382,9 +382,9 @@ fun ZarkLoginScreen(
     val formulario: @Composable () -> Unit = {
         Column(
             Modifier
-                .clip(RoundedCornerShape(22.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xE61A0E10), Color(0xF20C0C0E))))
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xCCFF2D2D), Color(0x55FF2D2D))), RoundedCornerShape(22.dp))
+                .clip(ZarkCanto.grande)
+                .background(ZarkCores.Superficie.copy(alpha = 0.96f))
+                .border(1.dp, ZarkCores.Borda, ZarkCanto.grande)
                 .padding(horizontal = 26.dp, vertical = if (baixo) 18.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (baixo) 10.dp else 14.dp),
         ) {
@@ -410,11 +410,10 @@ fun ZarkLoginScreen(
                 Spacer(Modifier.weight(1f))
             }
             Text(if (sel < 0) "Escolha o seu servidor:" else "Servidor:", color = Color(0xCCFFFFFF), fontSize = 13.sp)
-            run {
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(servers.size) { i ->
-                        PillButton(servers[i].name, primary = i == sel) { selName = servers[i].name }
-                    }
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                servers.forEachIndexed { i, s ->
+                    PillButton(s.name, primary = i == sel) { selName = s.name }
                 }
             }
 
@@ -433,7 +432,7 @@ fun ZarkLoginScreen(
                 }
             }
             BotaoIconeTexto("Pedir teste grátis", AppIcons.Star, Modifier.fillMaxWidth().height(if (baixo) 42.dp else 48.dp)) { testeAberto = true }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (!baixo) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(AppIcons.Refresh, tint = Color(0x99FFFFFF), size = 14.dp)
                 Text(
 "  O servidor vem na mensagem do seu acesso.",
@@ -453,7 +452,7 @@ fun ZarkLoginScreen(
 
     Box(Modifier.fillMaxSize().background(Color(0xFF070607))) {
         // TV / deitado: destaque do momento na tela inteira (detalhes à esquerda), login à direita.
-        if (deitado) DestaqueEntrada(vm, tv = true, modifier = Modifier.fillMaxSize(), rodapeTv = "Entre para assistir")
+        if (deitado) DestaqueEntrada(vm, tv = true, modifier = Modifier.fillMaxSize())
         else FundoRiscosVermelhos()
         if (deitado) {
             Row(
@@ -558,9 +557,10 @@ fun FundoRiscosVermelhos() {
 private fun BotaoEntrar(texto: String, ativo: Boolean, altura: Int, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxWidth().height(altura.dp).clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(if (ativo) listOf(Color(0xFFFF2A2A), Color(0xFFC40000)) else listOf(Color(0x66FF2A2A), Color(0x66C40000))))
-            .border(if (f) 2.5.dp else 0.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().height(altura.dp).clip(ZarkCanto.medio)
+            // Vermelho único do Design System (sem gradiente); desativado fica apagado até preencher usuário, senha e servidor.
+            .background(if (ativo) ZarkCores.Vermelho else ZarkCores.Vermelho.copy(alpha = 0.35f))
+            .border(if (f) 2.5.dp else 0.dp, if (f) ZarkCores.Foco else Color.Transparent, ZarkCanto.medio)
             .onFocusChanged { f = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -185,7 +185,8 @@ private fun InfoDestaque(s: SlideEntrada, tv: Boolean, rodapeTv: String?) {
     val aoVivo = s.jogo?.estado == "in"
     Box(Modifier.fillMaxSize()) {
         Column(
-            if (tv) Modifier.align(Alignment.CenterStart).padding(start = 64.dp).widthIn(max = 520.dp)
+            // TV: logo da marca em cima e o QR Code embaixo: o destaque fica logo abaixo da marca, sem encostar no QR.
+            if (tv) Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 96.dp).widthIn(max = 520.dp)
             else Modifier.align(Alignment.TopStart).padding(start = 24.dp, end = 24.dp, top = 76.dp),
         ) {
             Row(
@@ -230,14 +231,6 @@ private fun InfoDestaque(s: SlideEntrada, tv: Boolean, rodapeTv: String?) {
 
 @Composable
 private fun Escudo(t: ZarkJogos.Time, tv: Boolean) {
-    val tam = if (tv) 72.dp else 52.dp
-    Box(
-        Modifier.size(tam).clip(CircleShape).background(Color(0xFF1C1C1F)).border(1.dp, Color(0x33FFFFFF), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (t.logo != null) AsyncImage(t.logo, t.nome, contentScale = ContentScale.Fit, modifier = Modifier.size(tam * 0.66f))
-        else Text(t.nome.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }, color = Color.White, fontSize = if (tv) 20.sp else 14.sp, fontWeight = FontWeight.Medium)
-    }
+    // Mesmo escudo da Central de Esportes: logo do time, ou escudo gerado com as iniciais quando não houver.
+    Escudo(t.logo, t.nome, if (tv) 72 else 52)
 }
-
-private fun horaBr(ms: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
