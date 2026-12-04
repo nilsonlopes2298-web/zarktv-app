@@ -447,8 +447,10 @@ function criarMotor(opcoes = {}) {
 
   // ---- leitura ----
   const pesoLiga = Object.fromEntries(ligas.map((l) => [l.id, l.peso || 0]));
+  const destaques = opcoes.destaques || (() => new Set());
   function relevancia(j) {
     let p = pesoLiga[j.liga.id] || 0;
+    try { if (destaques().has(j.id)) p += 200; } catch { /* sem destaques */ }
     if (j.status.estado === 'in') p += 50;
     else if (j.status.estado === 'pre' && Date.parse(j.inicioUtc) - agora() < 2 * 3600_000) p += 20;
     else if (j.status.estado === 'post') p -= 40;

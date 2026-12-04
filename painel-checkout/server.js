@@ -695,6 +695,7 @@ function painelMotorEsportivo() {
 API: <code>/checkout/api/sports/v1/matches</code> · <code>/health</code></p>
 <p>Situação: <b>${on ? 'ligado' : 'desligado'}</b> · ${h.jogosEmCache} jogos em cache · consultas à ESPN na última hora: ${h.consultasExternas.ultimaHora} · respostas aos apps: ${h.api.respostas} (${h.api.naoModificado304} sem mudança)</p>
 ${on ? `<table><tr><th>Campeonato</th><th>Última atualização</th><th>Fonte</th><th>Intervalo</th></tr>${linhas}</table>` : ''}
+${on ? '<p><a class="btn" href="/checkout/admin/esportes">Abrir controle esportivo</a></p>' : ''}
 <form method="post" action="/checkout/admin/esportes"><input type="hidden" name="ligar" value="${on ? '0' : '1'}"><button class="btn ${on ? 'cinza' : ''}">${on ? 'Desligar motor esportivo' : 'Ligar motor esportivo'}</button></form></div>`;
 }
 
@@ -757,7 +758,7 @@ const LIGAS_JOGOS = ['bra.1', 'bra.2', 'conmebol.libertadores', 'conmebol.sudame
 let esportes = null;
 try { esportes = require('./esportes'); } catch (e) { console.error('Motor esportivo indisponível (esportes.js):', e.message); }
 const motorLigado = () => !!esportes && (process.env.MOTOR_ESPORTIVO === '1' || config().motorEsportivo === true);
-const motor = esportes ? esportes.criarMotor({ dadosDir: DADOS }) : null;
+const motor = esportes ? esportes.criarMotor({ dadosDir: DADOS, destaques: () => new Set(extras().destaques || []) }) : null;
 if (motorLigado()) motor.iniciar();
 // Ao parar o serviço (systemctl stop/restart), grava o cache do motor antes de sair.
 for (const sinal of ['SIGTERM', 'SIGINT']) process.once(sinal, () => { try { if (motor) motor.parar(); } finally { process.exit(0); } });
@@ -836,6 +837,67 @@ async function painelCanaisJogo() {
 Separe vários com vírgula. Deixe vazio para o app escolher sozinho.</p>
 ${linhas || '<p>Nenhum jogo hoje (ou a ESPN não respondeu).</p>'}
 ${linhas ? '<button>Salvar canais dos jogos</button>' : ''}</form>`;
+}
+
+/** Controle esportivo: jogos de hoje/amanhã, ao vivo, sem canal; canal por jogo (por servidor), destaques e saúde. */
+function paginaControleEsportivo(q) {
+  const h = motor.saude();
+  const e = extras();
+  const dia = q.get('dia') === 'amanha' ? 1 : 0;
+  const data = (() => { const d = esportes.dataLocal(Date.now()); return dia ? esportes.somarDias(d, 1) : d; })();
+  const filtroLiga = q.get('liga') || '';
+  const filtro = q.get('f') || '';
+  const servidores = config().servidores || [];
+  let jogos = motor.jogosDoDia({ data, liga: filtroLiga || null });
+  const canaisDe = (id) => e.canaisJogo[id]?.canais || [];
+  if (filtro === 'aovivo') jogos = jogos.filter((j) => j.status.estado === 'in');
+  if (filtro === 'semcanal') jogos = jogos.filter((j) => !canaisDe(j.id).length && j.status.estado !== 'post');
+  // Erros de canal nas últimas 3 h (dos relatórios que os apps já mandam): canal → clientes diferentes com falha.
+  const desde = Date.now() - 3 * 3600_000;
+  const falhas = {};
+  for (const x of erros()) {
+    if (!(Date.parse(x.quando) >= desde) || !x.canal || /^(Abertura lenta|Travada|App fechou)/i.test(x.tipo || '')) continue;
+    const k = (x.servidor || '?') + ' · ' + x.canal;
+    (falhas[k] ||= new Set()).add(String(x.usuario || '').toLowerCase());
+  }
+  const canaisComFalha = new Map(Object.entries(falhas).map(([k, v]) => [k.split(' · ')[1].toLowerCase(), v.size]));
+  const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' });
+  const linhas = jogos.map((j) => {
+    const definidos = canaisDe(j.id);
+    const auto = j.transmissoes.length === 1 ? j.transmissoes[0] : '';
+    const confianca = definidos.length ? '<span class="ok">Manual</span>'
+      : auto ? `<span class="dica">Automática se o nome bater com 1 canal: ${esc(auto)}</span>`
+      : j.transmissoes.length ? `<span class="erro">Ambígua (${esc(j.transmissoes.join(', '))})</span>` : '<span class="erro">Sem canal</span>';
+    const alerta = definidos.map((c) => canaisComFalha.get(c.replace(/^[^:]+:\s*/, '').toLowerCase())).filter(Boolean);
+    const placar = j.status.estado === 'pre' ? hora(j.inicioUtc) : `${j.casa.placar ?? '-'} x ${j.fora.placar ?? '-'}`;
+    return `<tr><td><b>${placar}</b><br><small>${esc(j.status.estado === 'in' ? (j.status.relogio || 'ao vivo') : j.status.estado === 'post' ? 'encerrado' : hora(j.inicioUtc))}</small></td>
+<td>${esc(j.casa.nome)} x ${esc(j.fora.nome)}<br><small>${esc(j.liga.nome)}${j.desatualizado ? ' · <span class="erro">fonte atrasada</span>' : ''}</small></td>
+<td>${confianca}${alerta.length ? `<br><span class="erro">${Math.max(...alerta)} cliente(s) com falha nesse canal (3 h)</span>` : ''}</td>
+<td><input name="c_${esc(j.id)}" value="${esc(definidos.join(', '))}" placeholder="SPORTV 2  ou  Five: PREMIERE 2"><input type="hidden" name="t_${esc(j.id)}" value="${esc(j.casa.nome + ' × ' + j.fora.nome)}"></td>
+<td><label><input type="checkbox" name="d_${esc(j.id)}" ${(e.destaques || []).includes(j.id) ? 'checked' : ''}> fixar</label><input type="hidden" name="v_${esc(j.id)}" value="1"></td></tr>`;
+  }).join('');
+  const ligasOpc = motor.ligas().map((l) => `<option value="${esc(l.id)}" ${l.id === filtroLiga ? 'selected' : ''}>${esc(l.nome)}</option>`).join('');
+  const link = (extra) => '/checkout/admin/esportes?' + new URLSearchParams({ dia: dia ? 'amanha' : 'hoje', liga: filtroLiga, f: filtro, ...extra }).toString();
+  const topFalhas = Object.entries(falhas).sort((a, b) => b[1].size - a[1].size).slice(0, 8)
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.size}</td></tr>`).join('');
+  return pagina('Controle esportivo', `<div class="card"><h1>Controle esportivo</h1>
+<p><a href="/checkout/admin">← voltar ao admin</a> · fonte: ${esc(h.provedor.nome)} · ${h.jogosEmCache} jogos em cache · consultas à fonte na última hora: ${h.consultasExternas.ultimaHora} · cache ${h.cache.hits} acertos / ${h.cache.misses} buscas · memória ${h.memoriaMB} MB${h.disjuntor.aberto ? ' · <span class="erro">FONTE PAUSADA (disjuntor)</span>' : ''}</p>
+<p><a class="btn ${dia ? 'cinza' : ''}" href="${link({ dia: 'hoje' })}">Hoje</a> <a class="btn ${dia ? '' : 'cinza'}" href="${link({ dia: 'amanha' })}">Amanhã</a>
+<a class="btn ${filtro === 'aovivo' ? '' : 'cinza'}" href="${link({ f: filtro === 'aovivo' ? '' : 'aovivo' })}">Ao vivo</a>
+<a class="btn ${filtro === 'semcanal' ? '' : 'cinza'}" href="${link({ f: filtro === 'semcanal' ? '' : 'semcanal' })}">Sem canal</a></p>
+<form method="get" action="/checkout/admin/esportes"><input type="hidden" name="dia" value="${dia ? 'amanha' : 'hoje'}"><input type="hidden" name="f" value="${esc(filtro)}">
+<select name="liga" onchange="this.form.submit()"><option value="">Todos os campeonatos</option>${ligasOpc}</select></form></div>
+<form class="card" method="post" action="/checkout/admin/esportes/salvar?${esc(new URLSearchParams({ dia: dia ? 'amanha' : 'hoje', liga: filtroLiga, f: filtro }).toString())}">
+<h2>Jogos de ${esc(data.split('-').reverse().join('/'))} (${jogos.length})</h2>
+<p class="dica">Canal: o nome exato da lista. Vários com vírgula. Para valer só num servidor, escreva o servidor antes:
+${servidores.map((s) => '<code>' + esc(s) + ': NOME</code>').join(' ')}. Vale na hora para todos os apps, sem nova versão.
+"Fixar" coloca o jogo como destaque do dia.</p>
+<table><tr><th>Placar/hora</th><th>Jogo</th><th>Canal confirmado?</th><th>Canal do jogo</th><th>Destaque</th></tr>${linhas || '<tr><td colspan="5">Nenhum jogo com esse filtro.</td></tr>'}</table>
+${linhas ? '<button>Salvar</button>' : ''}</form>
+<div class="card"><h2>Canais com falha (últimas 3 h)</h2><p class="dica">Clientes diferentes com canal sem abrir, pelos relatórios dos apps.</p>
+<table><tr><th>Servidor · canal</th><th>Clientes</th></tr>${topFalhas || '<tr><td colspan="2">Nenhuma falha registrada.</td></tr>'}</table></div>
+<div class="card"><h2>Fonte por campeonato</h2><table><tr><th>Campeonato</th><th>Última atualização</th><th>Situação</th><th>Próxima</th></tr>
+${h.ligas.map((l) => `<tr><td>${esc(l.nome)}</td><td>${l.ultimoOk ? esc(new Date(l.ultimoOk).toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza' })) : '—'}</td><td>${l.erro ? '<span class="erro">' + esc(l.erro) + '</span>' : 'ok'}</td><td>${l.proximaEmSeg} s</td></tr>`).join('')}</table></div>`, true);
 }
 
 async function rotas(req, res) {
@@ -1105,6 +1167,29 @@ async function rotas(req, res) {
       const p = acharPedido(String(b.id || ''));
       if (p) await marcarPago(p, 'manual');
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
+    }
+    if (req.method === 'GET' && rota === '/checkout/admin/esportes') {
+      if (!motor || !motorLigado()) return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
+      return enviar(res, 200, paginaControleEsportivo(url.searchParams));
+    }
+    if (req.method === 'POST' && rota === '/checkout/admin/esportes/salvar') {
+      const b = await lerCorpo(req, 300_000);
+      const e = extras();
+      const canaisJogo = { ...e.canaisJogo };
+      let destaques = new Set(e.destaques || []);
+      for (const k of Object.keys(b)) {
+        if (k.startsWith('c_')) {
+          const id = k.slice(2);
+          const canais = String(b[k] || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 8);
+          if (canais.length) canaisJogo[id] = { canais, titulo: String(b['t_' + id] || '').slice(0, 80), em: agora() };
+          else delete canaisJogo[id];
+        }
+        if (k.startsWith('v_')) { const id = k.slice(2); if (b['d_' + id] === 'on') destaques.add(id); else destaques.delete(id); }
+      }
+      // Limpeza: correções com mais de 3 dias saem; no máximo 20 destaques.
+      for (const [id, v] of Object.entries(canaisJogo)) if (Date.now() - Date.parse(v.em || 0) > 3 * 86_400_000) delete canaisJogo[id];
+      salvarExtras({ ...e, canaisJogo, destaques: [...destaques].slice(-20) });
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin/esportes?' + url.searchParams.toString() + '&ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/canais-jogo') {
       const b = await lerCorpo(req, 200_000);
