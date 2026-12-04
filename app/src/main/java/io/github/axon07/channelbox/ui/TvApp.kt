@@ -403,6 +403,8 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     val filtrosLista by vm.filters.collectAsStateWithLifecycle()
     val zarkCtx = LocalContext.current
     var ajustesVolta by remember { mutableStateOf(Mode.HOME) }
+    /** ZarkTV: o guia de programação em grade foi aberto pela aba TV (voltar retorna para ela). */
+    var guiaDoUni by remember { mutableStateOf(false) }
     // ZarkTV Mobile: tela cheia vira o celular deitado (como na UniTV); fora dela, gira livre.
     val atividade = LocalContext.current as? android.app.Activity
     LaunchedEffect(mode) {
@@ -833,6 +835,14 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     }
 
     // Teste pelo PC: abre o canal pedido assim que a lista de canais estiver carregada.
+    // ZarkTV: tocou na notificação do lembrete de jogo → abre o jogo direto no canal certo.
+    val jogoPedido by vm.jogoPedido.collectAsStateWithLifecycle()
+    LaunchedEffect(jogoPedido, vm.allChannels.collectAsStateWithLifecycle().value.size) {
+        val id = jogoPedido ?: return@LaunchedEffect
+        if (vm.allChannels.value.isEmpty()) return@LaunchedEffect // espera os canais carregarem
+        vm.jogoPedido.value = null
+        abrirJogoPorId(id)
+    }
     val canalPedido by vm.canalPedido.collectAsStateWithLifecycle()
     val todosCanais by vm.allChannels.collectAsStateWithLifecycle()
     LaunchedEffect(canalPedido, todosCanais.size) {
@@ -1671,7 +1681,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 else if (ZarkLayout.leve.value) mode = Mode.LIVE else { if (jogoAberto == null) { homeTab = Aba.TV; voltouDoCanal.value = true }; mode = Mode.HOME } // ZarkTV: volta para a lista de canais (ou para o jogo)
             }
             Mode.CHANNEL_LIST -> if (gruposAbertos) gruposAbertos = false else mode = Mode.PLAYER
-            Mode.GUIDE -> if (ZarkPlay.ativo) mode = Mode.HOME else openGroups()
+            Mode.GUIDE -> if (ZarkPlay.ativo || guiaDoUni) { guiaDoUni = false; mode = Mode.HOME } else openGroups()
             Mode.GROUPS -> groupsBack()
             Mode.EXIT_CONFIRM -> mode = exitReturn
             Mode.UPDATE -> vm.dismissUpdate(skipThisVersion = false)
@@ -2445,6 +2455,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                         // Jogo que ainda não começou: não abre canal, mostra a contagem (abre sozinho na hora).
                         if (!jogoEsperando(j)) candidatosJogo.firstOrNull()?.let { ch -> vm.withChannelAccess(ch) { vm.tune(ch) } }
                     },
+                    onGuia = { guiaDoUni = true; mode = Mode.GUIDE },
                     onFecharJogo = { jogoAberto = null },
                     onMudarCanalJogo = {
                         if (candidatosJogo.isNotEmpty()) {
@@ -2913,7 +2924,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
         // ZarkTV Mobile: 10 min antes do jogo marcado aparece um aviso pequeno em cima ("começa em 8 min · Assistir").
         var lembreteAntes by remember { mutableStateOf<io.github.axon07.channelbox.data.ZarkLembretes.Lembrete?>(null) }
         val avisados = remember { mutableSetOf<String>() }
-        if (io.github.axon07.channelbox.system.Aparelho.soCelular) LaunchedEffect(Unit) {
+        LaunchedEffect(Unit) {
             while (true) {
                 val t = System.currentTimeMillis()
                 io.github.axon07.channelbox.data.ZarkLembretes.lista(zarkCtx)
@@ -2935,7 +2946,19 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 }
             }
         }
-        lembreteAntes?.let { l ->
+        // TV: aviso com botões no controle (OK = assistir no canal certo).
+        if (!io.github.axon07.channelbox.system.Aparelho.soCelular) lembreteAntes?.let { l ->
+            val min = ((l.inicio - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0)
+            if (!inPip) ActionDialog(
+                title = if (min > 0) "Seu jogo começa em $min min" else "Seu jogo está começando",
+                subtitle = l.titulo.ifBlank { "Jogo marcado" },
+                actions = listOf(
+                    DialogAction("Assistir agora") { lembreteAntes = null; abrirJogoPorId(l.id) },
+                    DialogAction("Depois") { lembreteAntes = null },
+                ),
+            )
+        }
+        if (io.github.axon07.channelbox.system.Aparelho.soCelular) lembreteAntes?.let { l ->
             LaunchedEffect(l.id) { delay(20_000); if (lembreteAntes?.id == l.id) lembreteAntes = null }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Row(
@@ -3012,7 +3035,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 actions = listOf(
                     DialogAction("Assistir agora") {
                         lembreteAviso = null
-                        if (io.github.axon07.channelbox.system.Aparelho.soCelular) abrirJogoLembrado(l.id) else { homeTab = Aba.JOGOS; mode = Mode.HOME }
+                        abrirJogoPorId(l.id)
                     },
                     DialogAction("Fechar") { lembreteAviso = null },
                 ),

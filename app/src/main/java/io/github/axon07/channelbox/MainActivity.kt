@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         // Teste pelo PC: escolher o modo do decodificador do Fire Stick antes de abrir o canal.
         intent?.takeIf { it.hasExtra("zark_modo") }?.let { io.github.axon07.channelbox.player.TvPlayer.salvarModoFire(this, it.getIntExtra("zark_modo", 0)) }
         intent?.getStringExtra("zark_canal")?.let { vm.canalPedido.value = it }
+        intent?.getStringExtra("zark_jogo")?.let { vm.jogoPedido.value = it }
         // O logo da janela (zark_janela) só serve para o instante do toque no ícone; depois o fundo volta a ser preto.
         window.decorView.postDelayed({ window.setBackgroundDrawableResource(android.R.color.black) }, 1500)
         // Usuário desativado (no servidor ou bloqueado no painel): o app fecha na hora, sem aviso.
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("zark_canal")?.let { vm.canalPedido.value = it }
+        intent.getStringExtra("zark_jogo")?.let { vm.jogoPedido.value = it }
     }
 
     override fun onStop() {

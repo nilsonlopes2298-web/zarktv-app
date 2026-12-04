@@ -159,6 +159,7 @@ fun PerfilCel(
             Spacer(Modifier.height(16.dp))
         }
         // ---- Opções ----
+        val ctxDiag = androidx.compose.ui.platform.LocalContext.current
         run {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PCartao)) {
                 Linha(AppIcons.User, "Trocar de conta", null, onOutraConta)
@@ -166,6 +167,7 @@ fun PerfilCel(
                 Linha(AppIcons.Calendario, "Controle parental", null, onControleParental)
                 Linha(AppIcons.Play, "Player de filmes", playerFilmes, onPlayerFilmes)
                 Linha(AppIcons.Resolucao, "Configurações", null, onConfiguracoes)
+                Linha(AppIcons.Headset, "Enviar diagnóstico", "para o suporte", onClick = { vm.zarkEnviarDiagnostico(ctxDiag) })
                 Linha(AppIcons.Externo, "Verificar atualização", "v" + vm.appVersion, onAtualizar, ultima = true)
             }
         }

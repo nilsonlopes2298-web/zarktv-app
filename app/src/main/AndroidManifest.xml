@@ -98,6 +98,11 @@
                 android:resource="@xml/update_paths" />
         </provider>
 
+        <!-- ZarkTV: lembrete de jogo (10 min antes) com o app fechado. -->
+        <receiver
+            android:name=".system.LembreteJogoReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".system.BootReceiver"
             android:exported="true">

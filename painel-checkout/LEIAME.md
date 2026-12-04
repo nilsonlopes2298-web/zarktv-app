@@ -105,3 +105,9 @@ para todos os apps. Fica **desligado** até você ligar: desligado, nada muda pa
    o painel volta a buscar os jogos do jeito antigo.
 2. Se precisar voltar o código: `git checkout <versão anterior> -- painel-checkout && bash instalar.sh`.
    O arquivo `data/esportes.json` pode ser apagado sem perder nada (é só cache).
+## Diagnósticos dos clientes (dez/2026)
+
+No app, **Perfil → Enviar diagnóstico** (ou Configurações → Diagnóstico → Enviar ao painel) manda para
+`/checkout/api/diagnostico`: usuário, servidor, domínio do DNS em uso, internet, quantos canais carregaram,
+situação do carregamento, canal atual e aparelho — **nunca a senha**. Chega no seu WhatsApp/Telegram com um
+código (ex.: *Diagnóstico #4821*) e aparece no admin no card **Diagnósticos dos clientes**.
