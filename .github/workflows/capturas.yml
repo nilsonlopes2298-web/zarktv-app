@@ -20,8 +20,20 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # O Robolectric baixa o Android de teste do Maven na hora; guardado em cache para não depender do Maven
+      # (que às vezes recusa com 429 - muitas requisições).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-34
       - name: Desenhar as telas
-        run: ./gradlew --no-daemon testUnicoDebugUnitTest --tests '*Capturas*'
+        run: |
+          for t in 1 2 3; do
+            ./gradlew --no-daemon testUnicoDebugUnitTest --tests '*Capturas*' && exit 0
+            if ! grep -lq "Failed to fetch maven artifact" app/build/test-results/testUnicoDebugUnitTest/*.xml 2>/dev/null; then exit 1; fi
+            echo "Maven recusou o download (tentativa $t). Esperando 90 s..."; sleep 90
+          done
+          exit 1
       - name: Mostrar o erro dos testes (se falhar)
         if: failure()
         run: |
