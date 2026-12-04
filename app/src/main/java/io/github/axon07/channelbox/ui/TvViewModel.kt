@@ -436,13 +436,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             val candidatos = (runCatching { repo.vod.allItems(VodKind.MOVIE, 120) }.getOrDefault(emptyList()) +
                 runCatching { repo.vod.allItems(VodKind.SERIES, 120) }.getOrDefault(emptyList()))
                 .filter { io.github.axon07.channelbox.data.ZarkKids.idade(ctx, it.id) == null && !ZarkPrefs.ADULTO.containsMatchIn(it.category) }
-                .take(40)
+                .take(if (ZarkLeve.ativo) 15 else 40) // aparelho fraco ou com pouca memória: menos fichas por vez
             var achou = false
             for (v in candidatos) {
                 val info = runCatching { zarkFicha(v) }.getOrNull() ?: continue
                 io.github.axon07.channelbox.data.ZarkKids.guardar(ctx, v.id, info.classificacao)
                 if (info.classificacao != null) achou = true
-                kotlinx.coroutines.delay(250)
+                kotlinx.coroutines.delay(if (ZarkLeve.ativo) 600 else 250)
             }
             if (achou) repo.vodChanged()
         }
