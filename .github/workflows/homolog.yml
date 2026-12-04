@@ -19,7 +19,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Testes automáticos do app
-        run: ./gradlew --no-daemon testUnicoDebugUnitTest
+        run: ./gradlew --no-daemon testUnicoDebugUnitTest -PsemCapturas
       - name: APKs de homologação (TV, celular e ZarkPlay)
         run: ./gradlew --no-daemon assembleTvHomolog assembleMobileHomolog assembleZarkplayHomolog
       # Confere que a versão Release também compila (o mesmo que o Build APK faz). Os APKs Release NÃO são enviados

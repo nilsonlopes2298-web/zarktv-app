@@ -25,6 +25,18 @@ class ZarkKidsTest {
     private fun v(id: String, t: String, cat: String = "Filmes") =
         VodEntity(id, "p1", VodKind.MOVIE, t, cat, null, "http://x/$id.mp4", null, null, 0, 0, System.currentTimeMillis() / 1000, 0, null, null, "2024")
 
+    /**
+     * Lê o primeiro valor de um Flow sem travar: o ViewModel usa a linha principal (que o Robolectric só anda quando
+     * mandamos), então a leitura vai para outra linha e a principal fica "andando" enquanto espera (máx. 15 s).
+     */
+    private fun <T> primeiro(f: kotlinx.coroutines.flow.Flow<T>): T {
+        var r: Result<T>? = null
+        val t = kotlin.concurrent.thread { r = runCatching { runBlocking { kotlinx.coroutines.withTimeout(15_000) { f.first() } } } }
+        val fim = System.currentTimeMillis() + 16_000
+        while (t.isAlive && System.currentTimeMillis() < fim) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        return r!!.getOrThrow()
+    }
+
     @Test fun textoDeClassificacao() {
         assertEquals(0, ZarkKids.idadeDoTexto("L")); assertEquals(0, ZarkKids.idadeDoTexto("Livre")); assertEquals(0, ZarkKids.idadeDoTexto("TV-Y"))
         assertEquals(10, ZarkKids.idadeDoTexto("PG")); assertEquals(12, ZarkKids.idadeDoTexto("12")); assertEquals(14, ZarkKids.idadeDoTexto("PG-13"))
@@ -69,14 +81,14 @@ class ZarkKidsTest {
         ZarkKids.guardar(c, "k_ok", 0); ZarkKids.guardar(c, "k_16", 16)
         ZarkKids.setAtivo(c, true); ZarkKids.setFaixa(c, 0); ZarkPrefs.alternarFavorito(c, "k_16")
         c.container.repository.vodChanged()
-        runBlocking {
-            val catalogo = vm.vodItems(VodKind.MOVIE, null, "").first().map { it.id }
+        run {
+            val catalogo = primeiro(vm.vodItems(VodKind.MOVIE, null, "")).map { it.id }
             assertTrue(catalogo.contains("k_ok")); assertFalse(catalogo.contains("k_sem")); assertFalse(catalogo.contains("k_16"))
-            val busca = vm.vodItems(VodKind.MOVIE, null, "Ação").first().map { it.id }
+            val busca = primeiro(vm.vodItems(VodKind.MOVIE, null, "Ação")).map { it.id }
             assertFalse("busca não mostra bloqueado", busca.contains("k_16"))
-            val inicio = vm.vodTop(VodKind.MOVIE, null, 20).first().map { it.id }
+            val inicio = primeiro(vm.vodTop(VodKind.MOVIE, null, 20)).map { it.id }
             assertEquals(listOf("k_ok"), inicio.filter { it.startsWith("k_") })
-            val fav = vm.vodTop(VodKind.MOVIE, io.github.axon07.channelbox.ui.VOD_FAVORITOS, 20).first().map { it.id }
+            val fav = primeiro(vm.vodTop(VodKind.MOVIE, io.github.axon07.channelbox.ui.VOD_FAVORITOS, 20)).map { it.id }
             assertFalse("favorito bloqueado não aparece", fav.contains("k_16"))
         }
         ZarkKids.setAtivo(c, false)

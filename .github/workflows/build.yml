@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testUnicoDebugUnitTest
+        run: ./gradlew --no-daemon testUnicoDebugUnitTest -PsemCapturas
 
       - name: Build APKs
         run: ./gradlew --no-daemon assembleDebug assembleRelease
