@@ -188,7 +188,7 @@ internal fun CentralJogosConteudo(
                         Text(data.takeLast(2), color = C.Texto, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(
                             if (vivo > 0) "$vivo ao vivo" else if (qtd == 1) "1 jogo" else "$qtd jogos",
-                            color = if (vivo > 0) C.Vermelho else C.Texto3, fontSize = 9.sp, maxLines = 1,
+                            color = if (vivo > 0 && !offline) C.Vermelho else C.Texto3, fontSize = 9.sp, maxLines = 1,
                         )
                         Box(Modifier.padding(top = 3.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (sel) C.Vermelho else Color.Transparent))
                     }

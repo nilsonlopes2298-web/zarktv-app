@@ -3,6 +3,9 @@ package io.github.axon07.channelbox.ui
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,6 +147,64 @@ abstract class CapturasBase(private val sufixo: String) {
     @Test fun c07_entrou_com_sucesso() {
         regra.setContent { ZarkEntrouComSucesso() }
         salvar("07-entrada-sucesso")
+    }
+
+    protected val detalhes = io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes(
+        lances = listOf(
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Lance("12'", "Gol", "Pedro", true),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Lance("34'", "Cartão amarelo", "Gustavo Gómez", false),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Lance("51'", "Gol", "Estêvão", false),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Lance("63'", "Gol", "Arrascaeta", true),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Lance("66'", "Substituição", "Bruno Henrique", true),
+        ),
+        casa = null, fora = null,
+        estat = listOf(
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Estat("Posse de bola", "58%", "42%"),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Estat("Finalizações", "14", "9"),
+            io.github.axon07.channelbox.data.ZarkJogoDetalhes.Estat("Escanteios", "6", "3"),
+        ),
+        tabela = emptyList(),
+    )
+
+    /** Tela do jogo no celular, montada com as mesmas peças do JogoAberto (arte, placar, botões, painel). */
+    @Composable
+    protected fun PartidaCelular(j: ZarkJogos.Jogo, comCanal: Boolean, aba: Int) {
+        Column(Modifier.fillMaxSize().background(ZarkCores.Fundo).padding(8.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(ZarkCanto.medio)) {
+                if (!comCanal || j.estado != "in") ArtePartida(j, true, comCanal)
+                else Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF202020)))
+            }
+            Spacer(Modifier.height(12.dp))
+            PlacarPartida(j, true, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (j.estado != "post") {
+                    PilulaJogo(AppIcons.Grid, "Tela cheia", comCanal, Modifier.weight(1f)) {}
+                    PilulaJogo(AppIcons.Refresh, "Canal", false, Modifier.weight(1f)) {}
+                }
+                if (j.estado == "pre") PilulaJogo(AppIcons.Bell, "Lembrar", false, Modifier.weight(1f)) {}
+                PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f)) {}
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().background(ZarkCores.Superficie, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp)) {
+                if (aba == 0) AbaLances(j, detalhes) else AbaEstatisticas(j, detalhes)
+            }
+        }
+    }
+
+    @Test fun c08_partida_antes() {
+        regra.setContent { PartidaCelular(jogos[1], comCanal = true, aba = 0) }
+        salvar("08-partida-antes")
+    }
+
+    @Test fun c09_partida_durante_sem_canal() {
+        regra.setContent { PartidaCelular(jogos[0], comCanal = false, aba = 0) }
+        salvar("09-partida-durante-sem-canal")
+    }
+
+    @Test fun c10_partida_depois() {
+        regra.setContent { PartidaCelular(jogos[5], comCanal = false, aba = 1) }
+        salvar("10-partida-depois")
     }
 }
 

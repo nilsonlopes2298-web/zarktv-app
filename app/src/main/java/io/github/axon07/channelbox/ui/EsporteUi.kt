@@ -97,9 +97,9 @@ fun FundoEstadio(modifier: Modifier) {
             drawRect(Color.White.copy(alpha = 0.025f + i * 0.006f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, h * 0.04f))
         }
         // Refletores.
-        for (x in listOf(0.12f, 0.38f, 0.62f, 0.88f)) {
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), center = Offset(w * x, h * 0.06f), radius = w * 0.16f), radius = w * 0.16f, center = Offset(w * x, h * 0.06f))
-            drawCircle(Color.White.copy(alpha = 0.7f), radius = w * 0.008f, center = Offset(w * x, h * 0.06f))
+        // Ficam fora do quadro (acima da borda): só o brilho aparece, sem pontos sobre o texto do campeonato.
+        for (x in listOf(0.08f, 0.36f, 0.64f, 0.92f)) {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), center = Offset(w * x, -h * 0.02f), radius = w * 0.18f), radius = w * 0.18f, center = Offset(w * x, -h * 0.02f))
         }
         // Gramado em perspectiva.
         val topo = h * 0.50f

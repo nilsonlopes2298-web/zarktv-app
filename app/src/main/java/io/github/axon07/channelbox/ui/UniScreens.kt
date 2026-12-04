@@ -983,6 +983,7 @@ internal fun SoJogosZp(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun AbaJogos(vm: TvViewModel, compacto: Boolean, onAssistir: (io.github.axon07.channelbox.data.ZarkJogos.Jogo) -> Unit) {
+    if (!compacto) { AbaJogosTv(vm, onAssistir); return }
     var jogos by remember { mutableStateOf<List<io.github.axon07.channelbox.data.ZarkJogos.Jogo>?>(null) }
     var filtro by remember { mutableStateOf(0) } // 0 todos, 1 ao vivo, 2 encerrados
     val ctxJogos = androidx.compose.ui.platform.LocalContext.current
@@ -1067,6 +1068,39 @@ private fun AbaJogos(vm: TvViewModel, compacto: Boolean, onAssistir: (io.github.
 }
 
 
+/**
+ * TV / TV Box: Central de Esportes para controle remoto. Mesma fonte de jogos de antes (motor esportivo quando
+ * ligado; senão o modo antigo) e a mesma regra de transmissão do player (canal confirmado).
+ */
+@Composable
+private fun AbaJogosTv(vm: TvViewModel, onAssistir: (io.github.axon07.channelbox.data.ZarkJogos.Jogo) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var jogos by remember { mutableStateOf<List<io.github.axon07.channelbox.data.ZarkJogos.Jogo>?>(null) }
+    var fonte by remember { mutableStateOf("ok") }
+    var recebida by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val l = io.github.axon07.channelbox.data.ZarkJogos.hoje(vm.zarkHttp)
+            jogos = l
+            fonte = io.github.axon07.channelbox.data.ZarkJogos.ultimaFonte
+            recebida = io.github.axon07.channelbox.data.ZarkJogos.ultimaRecebidaEm
+            delay(if (io.github.axon07.channelbox.data.ZarkEsportes.ativo()) 30_000 else 60_000)
+        }
+    }
+    val todosCanais by vm.allChannels.collectAsState()
+    val servidor = vm.settings.collectAsState().value?.playlists?.firstOrNull { it.enabled }?.name.orEmpty()
+    val memo = remember(todosCanais.size, servidor) { HashMap<String, Boolean>() }
+    val lembrados = remember(jogos) { io.github.axon07.channelbox.data.ZarkLembretes.lista(ctx).map { it.id }.toSet() }
+    val focoJogo = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().focusProperties { enter = { if (jogos.isNullOrEmpty()) FocusRequester.Default else focoJogo } }.focusGroup()) {
+        CentralJogosTvConteudo(
+            jogos, fonte, recebida, lembrados,
+            temCanal = { j -> memo.getOrPut(j.id + "|" + j.canaisPainel.joinToString()) { CanalDoJogo.confirmados(ctx, j, todosCanais, servidor).isNotEmpty() } },
+            onAbrir = onAssistir, focoEntrada = focoJogo,
+        )
+    }
+}
+
 /** Jogo aberto dentro da aba Jogos (como na UniTV): telinha, placar, botões e as abas de detalhes. */
 @Composable
 private fun JogoAberto(
@@ -1101,9 +1135,7 @@ private fun JogoAberto(
     var aba by remember { mutableIntStateOf(0) }
     // Até 30 minutos antes mostra a arte do jogo com a contagem; depois o canal já fica liberado (pré-jogo).
     val naoComecou = j.estado == "pre" && j.inicio - agora > 30 * 60_000L
-    val falta = (j.inicio - agora).coerceAtLeast(0) / 60_000
-    val hora = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(j.inicio))
-    val data = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("pt", "BR")).format(java.util.Date(j.inicio))
+    val temCanalConfirmado = canal != null
 
     Column(
         // Sem fundo aqui: o vídeo é desenhado por trás e o fundo cobriria a janelinha.
@@ -1117,33 +1149,8 @@ private fun JogoAberto(
                     .onGloballyPositioned { onPreviewRect(it.boundsInRoot()) }
                     .tap(onClick = { if (canal != null) onFull() })
             ) {
-                if (naoComecou) {
-                    // Contagem regressiva (relógio andando) no lugar do vídeo, até o jogo começar.
-                    var agoraSeg by remember { mutableStateOf(System.currentTimeMillis()) }
-                    LaunchedEffect(j.id) { while (true) { delay(1000); agoraSeg = System.currentTimeMillis() } }
-                    val rest = ((j.inicio - agoraSeg) / 1000).coerceAtLeast(0)
-                    val relogio = "%02d:%02d:%02d".format(rest / 3600, (rest % 3600) / 60, rest % 60)
-                    val esperando = j.inicio - agoraSeg > 60_000L
-                    Box(Modifier.fillMaxSize().background(if (esperando) Brush.verticalGradient(listOf(Color(0xFF14161C), Color(0xFF0A0A0A))) else Brush.verticalGradient(listOf(Color(0x99000000), Color(0x99000000))))) {
-                        // Arte do jogo montada sozinha: brilho vermelho, escudos, campeonato, horário e contagem.
-                        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x40E50914), Color.Transparent), radius = 700f)))
-                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(j.liga, color = Color(0xB3FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                EscudoArte(j.casa, if (compacto) 52.dp else 72.dp)
-                                Text("x", color = Color.White, fontSize = if (compacto) 20.sp else 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
-                                EscudoArte(j.fora, if (compacto) 52.dp else 72.dp)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("${diaDoJogo(j.inicio)} às $hora", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text(relogio, color = Color(0xFFFFD54F), fontSize = if (compacto) 24.sp else 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-                            Text("O canal abre 30 minutos antes do jogo", color = Color(0x99FFFFFF), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                } else if (canal == null) {
-                    Text("Transmissão ainda não disponível.\nAssim que o canal for confirmado, ela abre aqui sozinha.", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center))
-                }
+                // Sem vídeo para mostrar (antes da abertura do canal, sem canal confirmado ou depois do jogo): arte do jogo.
+                if (naoComecou || canal == null) ArtePartida(j, compacto, temCanalConfirmado)
                 // Canal já liberado (30 min antes), mas o jogo ainda não começou: avisa a hora em cima do vídeo.
                 if (canal != null && !naoComecou && j.estado == "pre") AvisoInicioJogo(j, Modifier.align(Alignment.TopStart).padding(8.dp))
                 if (canal != null) Row(Modifier.align(Alignment.BottomEnd).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1155,26 +1162,14 @@ private fun JogoAberto(
         }
         val info: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(j.liga, color = Color.White, fontSize = if (compacto) 18.sp else 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(Color(0x33FFFFFF)))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    TimeJogo(j.casa, Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(if (j.estado == "pre") hora else "${j.casa.placar ?: 0} - ${j.fora.placar ?: 0}", color = Color.White, fontSize = if (compacto) 26.sp else 34.sp, fontWeight = FontWeight.Bold)
-                        Text(data, color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                        Text(
-                            when (j.estado) { "in" -> statusAoVivo(j); "post" -> statusFinal(j); else -> if (j.codigo.contains("POSTPONED", true)) "Adiado" else "Não começou" },
-                            color = Color.White, fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 2.dp),
-                        )
-                    }
-                    TimeJogo(j.fora, Modifier.weight(1f))
-                }
+                PlacarPartida(j, compacto, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(16.dp))
                 if (compacto) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Celular: botões pequenos e iguais (só o principal em vermelho).
-                    PilulaJogo(AppIcons.Grid, "Tela cheia", true, Modifier.weight(1f)) { if (canal != null) onFull() }
-                    PilulaJogo(AppIcons.Refresh, "Canal", false, Modifier.weight(1f), onMudar)
+                    if (j.estado != "post") {
+                        PilulaJogo(AppIcons.Grid, "Tela cheia", canal != null, Modifier.weight(1f)) { if (canal != null) onFull() }
+                        PilulaJogo(AppIcons.Refresh, "Canal", false, Modifier.weight(1f), onMudar)
+                    }
                     if (j.estado == "pre") PilulaJogo(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f)) {
                         lembrete = io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
                         vm.showToast(if (lembrete) "Vamos te avisar quando o jogo começar" else "Lembrete removido")
@@ -1182,8 +1177,9 @@ private fun JogoAberto(
                     PilulaJogo(AppIcons.Close, "Voltar", false, Modifier.weight(1f), onVoltar)
                 } else Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // TV (encaixe do Lovable): Tela cheia na largura toda; Próximo canal e Lembrar lado a lado; Voltar embaixo.
-                    PilulaTv(AppIcons.Grid, "Tela cheia", true, Modifier.fillMaxWidth().focusRequester(foco)) { if (canal != null) onFull() }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (j.estado == "post") PilulaTv(AppIcons.Close, "Voltar aos jogos", true, Modifier.fillMaxWidth().focusRequester(foco), onVoltar)
+                    else PilulaTv(AppIcons.Grid, if (canal != null) "Tela cheia" else "Aguardando transmissão", canal != null, Modifier.fillMaxWidth().focusRequester(foco)) { if (canal != null) onFull() }
+                    if (j.estado != "post") Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PilulaTv(AppIcons.Refresh, "Próximo canal", false, Modifier.weight(1f), onMudar)
                         if (j.estado == "pre") PilulaTv(AppIcons.Bell, if (lembrete) "Avisando" else "Lembrar", lembrete, Modifier.weight(1f)) {
                             lembrete = io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
@@ -1252,12 +1248,12 @@ private fun JogoAberto(
                     onClick = { aba = i },
                     modifier = Modifier.onFocusChanged { f = it.isFocused; if (it.isFocused) aba = i }.tap(onClick = { aba = i }),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color(0xFFD32F2F)),
+                    colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = ZarkCores.Vermelho),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
                 ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(nome, color = if (aba == i && !f) Color(0xFFFF5252) else Color.White, fontSize = 17.sp)
-                        if (aba == i && !f) Box(Modifier.padding(top = 3.dp).size(width = 26.dp, height = 3.dp).background(Color(0xFFFF5252), RoundedCornerShape(2.dp)))
+                        Text(nome, color = if (aba == i && !f) ZarkCores.Vermelho else Color.White, fontSize = 17.sp)
+                        if (aba == i && !f) Box(Modifier.padding(top = 3.dp).size(width = 26.dp, height = 3.dp).background(ZarkCores.Vermelho, RoundedCornerShape(2.dp)))
                     }
                 }
             }
@@ -1265,13 +1261,13 @@ private fun JogoAberto(
         Spacer(Modifier.height(8.dp))
         Box(
             if (compacto) Modifier.fillMaxWidth().heightIn(min = 120.dp)
-                .background(Color(0xFF1C1C1F), RoundedCornerShape(12.dp))
+                .background(ZarkCores.Superficie, RoundedCornerShape(12.dp))
                 .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(12.dp))
                 .padding(12.dp)
             else Modifier.fillMaxWidth().heightIn(min = 260.dp)
-                .background(Brush.verticalGradient(listOf(Color(0xFF1E6B2A), Color(0xFF17591F))), RoundedCornerShape(6.dp))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(6.dp))
-                .padding(16.dp)
+                .background(ZarkCores.Superficie, ZarkCanto.medio)
+                .border(1.dp, ZarkCores.Borda, ZarkCanto.medio)
+                .padding(18.dp)
         ) {
             val d = detalhes
             when {
@@ -1286,7 +1282,7 @@ private fun JogoAberto(
 }
 
 @Composable
-private fun AbaLances(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
+internal fun AbaLances(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
     Column(Modifier.fillMaxWidth()) {
         // Legenda que quebra linha no celular (antes "Substituição" saía letra por letra).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1305,7 +1301,7 @@ private fun AbaLances(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.
                 horizontalArrangement = if (l.casa) Arrangement.Start else Arrangement.End,
             ) {
                 Row(
-                    Modifier.background(Color(0x55FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.background(ZarkCores.Superficie2, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(width = 10.dp, height = 14.dp).background(cor, RoundedCornerShape(2.dp)))
@@ -1327,12 +1323,12 @@ private fun Legenda(cor: Color, nome: String) {
 }
 
 @Composable
-private fun AbaEscalacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
+internal fun AbaEscalacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             j.casa.logo?.let { AsyncImage(it, null, modifier = Modifier.size(36.dp)) }
             Text("  ${j.casa.nome}" + (d.casa?.esquema?.takeIf { it.isNotBlank() }?.let { "  ($it)" } ?: ""), color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            Text("VS", color = Color(0xFFFF5252), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("VS", color = ZarkCores.Vermelho, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text((d.fora?.esquema?.takeIf { it.isNotBlank() }?.let { "($it)  " } ?: "") + "${j.fora.nome}  ", color = Color.White, fontSize = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             j.fora.logo?.let { AsyncImage(it, null, modifier = Modifier.size(36.dp)) }
         }
@@ -1343,7 +1339,7 @@ private fun AbaEscalacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: 
         }
         Row(Modifier.fillMaxWidth()) {
             ListaTime(d.casa, Modifier.weight(1f), Alignment.Start)
-            Box(Modifier.width(1.dp).height(320.dp).background(Color(0x55FFFFFF)))
+            Box(Modifier.width(1.dp).height(320.dp).background(ZarkCores.Superficie2))
             ListaTime(d.fora, Modifier.weight(1f), Alignment.End)
         }
     }
@@ -1366,7 +1362,7 @@ private fun ListaTime(e: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Escal
 }
 
 @Composable
-private fun AbaEstatisticas(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
+internal fun AbaEstatisticas(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             Text(j.casa.nome, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -1386,11 +1382,11 @@ private fun AbaEstatisticas(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, 
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp)) {
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
-                        Box(Modifier.fillMaxWidth(c / total).fillMaxHeight().background(Color(0xFFFF5252), RoundedCornerShape(3.dp)))
+                        Box(Modifier.fillMaxWidth(c / total).fillMaxHeight().background(ZarkCores.Vermelho, RoundedCornerShape(3.dp)))
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        Box(Modifier.fillMaxWidth(f / total).fillMaxHeight().background(Color(0xFF42A5F5), RoundedCornerShape(3.dp)))
+                        Box(Modifier.fillMaxWidth(f / total).fillMaxHeight().background(ZarkCores.Texto2, RoundedCornerShape(3.dp)))
                     }
                 }
             }
@@ -1399,7 +1395,7 @@ private fun AbaEstatisticas(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, 
 }
 
 @Composable
-private fun AbaClassificacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
+internal fun AbaClassificacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, d: io.github.axon07.channelbox.data.ZarkJogoDetalhes.Detalhes) {
     Column(Modifier.fillMaxWidth()) {
         if (d.tabela.isEmpty()) {
             Text("Classificação não disponível para este campeonato.", color = Color.White, fontSize = 15.sp)
@@ -1414,7 +1410,7 @@ private fun AbaClassificacao(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo,
         d.tabela.forEach { l ->
             val destaque = l.time.contains(j.casa.nome, true) || l.time.contains(j.fora.nome, true) || j.casa.nome.contains(l.time, true) || j.fora.nome.contains(l.time, true)
             Row(
-                Modifier.fillMaxWidth().background(if (destaque) Color(0x44FFFFFF) else Color.Transparent, RoundedCornerShape(4.dp)).padding(vertical = 4.dp),
+                Modifier.fillMaxWidth().background(if (destaque) ZarkCores.VermelhoSuave else Color.Transparent, RoundedCornerShape(4.dp)).padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${l.pos}", color = Color.White, fontSize = 14.sp, modifier = Modifier.width(30.dp))
@@ -1467,7 +1463,7 @@ private fun EscudoArte(t: io.github.axon07.channelbox.data.ZarkJogos.Time, tam: 
 
 /** Botão do jogo na TV: pílula de 52 dp com ícone, anel vermelho no foco (controle remoto). */
 @Composable
-private fun PilulaTv(icone: ImageVector, label: String, destaque: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PilulaTv(icone: ImageVector, label: String, destaque: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
@@ -1491,7 +1487,7 @@ private fun PilulaTv(icone: ImageVector, label: String, destaque: Boolean, modif
 
 /** Botão pequeno do jogo no celular: ícone + texto numa pílula de 40 dp. */
 @Composable
-private fun PilulaJogo(icone: ImageVector, label: String, destaque: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PilulaJogo(icone: ImageVector, label: String, destaque: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
             .background(if (destaque) Color(0xFFE50914) else Color(0x1FFFFFFF))
