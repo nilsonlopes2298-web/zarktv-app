@@ -49,6 +49,18 @@ object ZarkKids {
         return idade != SEM_CLASSIFICACAO && idade <= faixa(c)
     }
 
+    /**
+     * Canais ao vivo no perfil infantil: TODOS bloqueados por padrão. Só passam os que os pais escolheram um a um
+     * (com a senha). O id do canal já inclui o servidor e a conta (é o endereço do stream), então a lista de um
+     * servidor não vale para outro.
+     */
+    fun canaisLiberados(c: Context): Set<String> = p(c).getStringSet("canais", emptySet()).orEmpty()
+    fun alternarCanal(c: Context, id: String) {
+        val s = canaisLiberados(c).toMutableSet(); if (!s.remove(id)) s.add(id)
+        p(c).edit().putStringSet("canais", s).apply()
+    }
+    fun permiteCanal(c: Context, id: String) = !ativo(c) || id in canaisLiberados(c)
+
     /** Chave dos favoritos do perfil atual (o infantil tem a sua). */
     fun chaveFavoritos(c: Context) = if (ativo(c)) "vod_fav_kids" else "vod_fav"
 

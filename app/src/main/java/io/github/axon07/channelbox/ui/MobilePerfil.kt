@@ -82,6 +82,8 @@ fun PerfilCel(
     val historico by remember { vm.vodContinuar() }.collectAsState(initial = emptyList())
     var verBaixados by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (verBaixados) { BaixadosCel(onAbrir) { verBaixados = false }; return }
+    var verCanaisKids by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (verCanaisKids) { CanaisKidsCel(vm) { verCanaisKids = false }; return }
     val dias = conta?.expira?.let { ZarkConfig.diasRestantes(it) }
     val vence = conta?.expira?.let { ZarkConfig.dataBr(it) }
     // Tela toda: conteúdo em cima e "Sair da conta" sempre no rodapé (rola se não couber).
@@ -201,6 +203,7 @@ fun PerfilCel(
                 // ZarkTV Kids: entrar é livre; sair e mudar a faixa pedem a senha dos pais.
                 val kids by vm.kidsAtivo.collectAsState()
                 Linha(AppIcons.Shield, "Perfil infantil (ZarkTV Kids)", if (kids) "Ativo" else "Desligado", { if (kids) vm.sairKids() else vm.entrarKids() })
+                if (!kids) Linha(AppIcons.Tv, "Canais do perfil infantil", "${io.github.axon07.channelbox.data.ZarkKids.canaisLiberados(androidx.compose.ui.platform.LocalContext.current).size} liberados", { vm.abrirCanaisKids { verCanaisKids = true } })
                 if (kids) {
                     val ctxK = androidx.compose.ui.platform.LocalContext.current
                     val faixa = io.github.axon07.channelbox.data.ZarkKids.faixa(ctxK)
@@ -313,6 +316,43 @@ private fun BaixadosCel(onAbrir: (VodEntity) -> Unit, onVoltar: () -> Unit) {
                     Text("Apagar", color = PT3, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
                         io.github.axon07.channelbox.data.Baixados.apagar(ctx, b.id); itens = io.github.axon07.channelbox.data.Baixados.lista(ctx)
                     }.padding(8.dp))
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Pais escolhem, um a um, os canais que o perfil infantil pode ver. Todos começam bloqueados; nada é liberado pelo
+ * nome ou pela categoria. Aberto só com a senha dos pais (Perfil → Canais do perfil infantil).
+ */
+@Composable
+private fun CanaisKidsCel(vm: TvViewModel, onVoltar: () -> Unit) {
+    androidx.activity.compose.BackHandler { onVoltar() }
+    val canais by vm.allChannels.collectAsState()
+    var busca by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var versao by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    val lista = androidx.compose.runtime.remember(canais, busca) { canais.filter { busca.isBlank() || it.name.contains(busca.trim(), true) }.take(300) }
+    Column(Modifier.fillMaxSize().background(PFundo).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = PT1, fontSize = 26.sp, modifier = Modifier.clickable(onClick = onVoltar).padding(end = 12.dp))
+            Text("Canais do perfil infantil", color = PT1, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        }
+        Text("Todos começam bloqueados. Marque só os que a criança pode ver. A programação de um canal pode mudar ao longo do dia.",
+            color = PT2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PCartao).padding(12.dp)) {
+            if (busca.isEmpty()) Text("Buscar canal", color = PT3, fontSize = 14.sp)
+            androidx.compose.foundation.text.BasicTextField(busca, { busca = it }, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = PT1, fontSize = 14.sp), modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
+            items(lista, key = { it.id }) { ch ->
+                val lib = androidx.compose.runtime.remember(versao, ch.id) { vm.canalLiberadoKids(ch.id) }
+                Row(Modifier.fillMaxWidth().clickable { vm.alternarCanalKids(ch); versao++ }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ch.name, color = PT1, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (lib) "Liberado" else "Bloqueado", color = if (lib) ZarkCores.Sucesso else PT3, fontSize = 13.sp)
                 }
             }
         }

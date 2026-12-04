@@ -172,12 +172,22 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     /** ZarkTV: jogo pedido pela notificação do lembrete (abre o jogo no canal certo). */
     val jogoPedido = MutableStateFlow<String?>(null)
 
-    val allChannels: StateFlow<List<ChannelEntity>> = combine(repo.channels, overrides, c.settings.flow, zarkAdulto) { saved, ov, s, adulto ->
+    // Perfil infantil (ZarkTV Kids): declarado antes da lista de canais, que depende dele.
+    private val kidsFlow = MutableStateFlow(io.github.axon07.channelbox.data.ZarkKids.ativo(app))
+    /** null = perfil normal; senão os canais que os pais liberaram (o resto some da lista no perfil infantil). */
+    private val kidsCanais = MutableStateFlow<Set<String>?>(if (io.github.axon07.channelbox.data.ZarkKids.ativo(app)) io.github.axon07.channelbox.data.ZarkKids.canaisLiberados(app) else null)
+    private fun atualizarKidsCanais() {
+        val ctx = getApplication<Application>()
+        kidsCanais.value = if (io.github.axon07.channelbox.data.ZarkKids.ativo(ctx)) io.github.axon07.channelbox.data.ZarkKids.canaisLiberados(ctx) else null
+    }
+
+    val allChannels: StateFlow<List<ChannelEntity>> = combine(combine(repo.channels, kidsCanais) { a, b -> a to b }, overrides, c.settings.flow, zarkAdulto) { (saved, kidsLista), ov, s, adulto ->
         // Only channels of playlists that exist and are on: a removed playlist disappears at once,
         // without waiting for the reload that deletes its rows.
         val live = s.playlists.filter { it.enabled }.mapTo(HashSet()) { it.id }
         val list = saved.filter { playlistOf(it) in live }
             .filter { adulto || (!ZarkPrefs.ADULTO.containsMatchIn(it.groupTitle) && !ZarkPrefs.ADULTO.containsMatchIn(it.name)) }
+            .filter { kidsLista == null || it.id in kidsLista }
         if (ov.isEmpty()) {
             groupOriginals = emptyMap()
             return@combine list
@@ -359,13 +369,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private fun kidsPermite(v: VodEntity, showId: String? = null): Boolean =
         io.github.axon07.channelbox.data.ZarkKids.permite(getApplication(), v, showId, adulto = ZarkPrefs.ADULTO.containsMatchIn(v.category) || ZarkPrefs.ADULTO.containsMatchIn(v.title))
 
-    val kidsAtivo = MutableStateFlow(io.github.axon07.channelbox.data.ZarkKids.ativo(app))
+    val kidsAtivo: MutableStateFlow<Boolean> get() = kidsFlow
 
     /** Entra no perfil infantil. Sem senha dos pais ainda: pede para criar antes (sair vai exigir a senha). */
     fun entrarKids() {
         val entra = {
             io.github.axon07.channelbox.data.ZarkKids.setAtivo(getApplication(), true)
             kidsAtivo.value = true
+            atualizarKidsCanais()
             unlockedUntil = 0L
             repo.vodChanged()
             classificarAosPoucos()
@@ -379,9 +390,23 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         _pinRequest.value = PinRequest("Senha dos pais para sair do perfil infantil", continuar = false) {
             io.github.axon07.channelbox.data.ZarkKids.setAtivo(getApplication(), false)
             kidsAtivo.value = false
+            atualizarKidsCanais()
             repo.vodChanged()
         }
     }
+
+    /** Pais liberam/bloqueiam um canal para o perfil infantil (pede a senha; não vale a liberação temporária). */
+    /** A tela de canais do perfil infantil só abre com a senha dos pais (e sempre pede, sem liberação temporária). */
+    fun abrirCanaisKids(onOk: () -> Unit) {
+        val abre = { onOk() }
+        if (!hasPin) _pinRequest.value = PinRequest("Crie a senha dos pais (4 números)", setup = true, onSuccess = abre)
+        else _pinRequest.value = PinRequest("Senha dos pais para escolher os canais do perfil infantil", continuar = false, onSuccess = abre)
+    }
+    fun alternarCanalKids(ch: ChannelEntity) {
+        io.github.axon07.channelbox.data.ZarkKids.alternarCanal(getApplication(), ch.id)
+        atualizarKidsCanais()
+    }
+    fun canalLiberadoKids(id: String) = id in io.github.axon07.channelbox.data.ZarkKids.canaisLiberados(getApplication())
 
     fun mudarFaixaKids(idade: Int) {
         _pinRequest.value = PinRequest("Senha dos pais para mudar a faixa etária", continuar = false) {
@@ -1410,6 +1435,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault(false)
 
     fun zarkBaixar(item: VodEntity, titulo: String, capa: String?, confirmado: Boolean = false) {
+        if (!kidsPermite(item)) { showToast("Este conteúdo não está liberado no perfil infantil"); return }
         if (!confirmado && usandoDadosMoveis()) {
             zarkConfirmarDados.value = { zarkBaixar(item, titulo, capa, true) }
             return
@@ -1972,6 +1998,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         repo.allChannels().firstOrNull { it.id == recording.channelId }
 
     fun tune(channel: ChannelEntity) {
+        // Perfil infantil: canal não liberado pelos pais não toca (vale para lista, busca, guia, PiP e links diretos).
+        if (!io.github.axon07.channelbox.data.ZarkKids.permiteCanal(getApplication(), channel.id)) { showToast("Canal não liberado no perfil infantil"); return }
         if (isLocked(channel) && !unlocked) {
             requirePin("Digite sua senha para assistir ${channel.name}", forChannel = true) { tune(channel) }
             return
@@ -2118,6 +2146,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
      * ZarkTV: entrou com usuário e senha (na tela de entrada ou pelo QR Code). Começa do zero: nada do
      * servidor/conta anterior fica (canal tocando, último canal, imagem parada, canais, filmes, séries, jogos).
      */
+    /** Troca de conta/servidor no perfil infantil pede a senha dos pais. */
+    fun zarkEntrarNovaContaProtegido(p: Playlist) {
+        if (io.github.axon07.channelbox.data.ZarkKids.ativo(getApplication()))
+            _pinRequest.value = PinRequest("Senha dos pais para trocar de servidor", continuar = false) { zarkEntrarNovaConta(p) }
+        else zarkEntrarNovaConta(p)
+    }
+
     fun zarkEntrarNovaConta(p: Playlist) = reload {
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             runCatching { stopVod() }

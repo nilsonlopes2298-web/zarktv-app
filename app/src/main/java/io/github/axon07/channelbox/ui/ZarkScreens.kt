@@ -180,7 +180,7 @@ fun ZarkLoginScreen(
                     vm.zarkConta.value = r
                     submitted = true
                     sawRunning = false
-                    vm.zarkEntrarNovaConta(
+                    vm.zarkEntrarNovaContaProtegido(
                         Playlist(
                             id = Playlist.newId(),
                             name = server.name,

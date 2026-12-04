@@ -63,6 +63,18 @@ class ZarkKidsTest {
         ZarkKids.setAtivo(c, false)
     }
 
+    @Test fun canaisBloqueadosPorPadraoNoKids() {
+        val c = app
+        ZarkKids.setAtivo(c, false)
+        assertTrue("perfil normal: canal liberado", ZarkKids.permiteCanal(c, "http://s1/live/u/p/1.ts"))
+        ZarkKids.setAtivo(c, true)
+        assertFalse("perfil infantil: todo canal começa bloqueado", ZarkKids.permiteCanal(c, "http://s1/live/u/p/1.ts"))
+        ZarkKids.alternarCanal(c, "http://s1/live/u/p/1.ts")
+        assertTrue(ZarkKids.permiteCanal(c, "http://s1/live/u/p/1.ts"))
+        assertFalse("liberado num servidor não vale em outro", ZarkKids.permiteCanal(c, "http://s2/live/u/p/1.ts"))
+        ZarkKids.alternarCanal(c, "http://s1/live/u/p/1.ts"); ZarkKids.setAtivo(c, false)
+    }
+
     @Test fun favoritosSeparados() {
         val c = app
         ZarkKids.setAtivo(c, false); if (!ZarkPrefs.favoritos(c).contains("n1")) ZarkPrefs.alternarFavorito(c, "n1")
