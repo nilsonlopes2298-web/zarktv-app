@@ -46,12 +46,12 @@ abstract class CapturasAppBase(private val sufixo: String) {
     /** Catálogo de teste coerente: filmes e séries com ano, nota, data de entrada; progresso e favoritos reais no banco. */
     private fun semear(app: App) {
         val agora = System.currentTimeMillis() / 1000
-        fun v(id: String, kind: String, t: String, cat: String, ano: String, nota: String, diasAtras: Int) =
-            io.github.axon07.channelbox.data.VodEntity(id, "p1", kind, t, cat, capa(id), if (kind == "series") null else "http://x/$id.mp4", null, null, 0, 0,
-                agora - diasAtras * 86400L, 0, "Sinopse de teste.", nota, ano)
         // Capas locais de teste; "f6" aponta para uma imagem que não existe (cenário de imagem indisponível).
         val arq = mapOf("f1" to "p_duna", "f2" to "p_divertida", "f3" to "p_oppen", "f4" to "p_auto", "f5" to "p_ainda", "s1" to "p_tlou", "s2" to "p_round6", "s3" to "p_cdd", "s4" to "p_bear")
         fun capa(id: String) = arq[id]?.let { imagemTeste("$it.jpg") } ?: "file:///nao-existe/$id.jpg"
+        fun v(id: String, kind: String, t: String, cat: String, ano: String, nota: String, diasAtras: Int) =
+            io.github.axon07.channelbox.data.VodEntity(id, "p1", kind, t, cat, capa(id), if (kind == "series") null else "http://x/$id.mp4", null, null, 0, 0,
+                agora - diasAtras * 86400L, 0, "Sinopse de teste.", nota, ano)
         val m = io.github.axon07.channelbox.data.VodKind.MOVIE; val s = io.github.axon07.channelbox.data.VodKind.SERIES
         val itens = listOf(
             v("f1", m, "Duna: Parte Dois", "Filmes | Ficção", "2024", "8.6", 3), v("f2", m, "Divertida Mente 2", "Filmes | Animação", "2025", "7.9", 1),
