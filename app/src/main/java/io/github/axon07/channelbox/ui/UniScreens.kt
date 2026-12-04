@@ -289,7 +289,8 @@ fun UniShell(
                     Aba.JOGOS -> if (jogoAberto != null) SemPivo { JogoAberto(
                         vm, jogoAberto, canalJogo, canalJogoInfo, compacto, onPreviewRect, onFull, onMudarCanalJogo, onFecharJogo,
                     ) } else AbaJogos(vm, compacto, onAbrirJogo)
-                    Aba.DESTAQUES -> AbaDestaques(vm, compacto, extras.banners, onOpenItem)
+                    // TV: Início própria para controle remoto (InicioTv.kt); celular/tela compacta: a de antes.
+                    Aba.DESTAQUES -> if (!compacto) InicioTv(vm, extras.banners, onOpenItem, onAbrirJogo) else AbaDestaques(vm, compacto, extras.banners, onOpenItem)
                     Aba.FILMES -> AbaCatalogo(vm, VodKind.MOVIE, compacto, null, onOpenItem, onOpenLibrary)
                     Aba.SERIES -> AbaCatalogo(vm, VodKind.SERIES, compacto, null, onOpenItem, onOpenLibrary)
                     Aba.KIDS -> AbaCatalogo(vm, null, compacto, REGEX_KIDS, onOpenItem, onOpenLibrary, onOpenFiltrado)

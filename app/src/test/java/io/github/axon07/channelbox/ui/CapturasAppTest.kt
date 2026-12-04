@@ -109,6 +109,19 @@ abstract class CapturasAppBase(private val sufixo: String) {
         salvar("a03-perfil")
     }
 
+    @Test fun a05_inicio_tv() {
+        val app = regra.activity.application as App
+        org.junit.Assume.assumeTrue("só na TV", app.resources.configuration.screenWidthDp >= 900)
+        val vm = TvViewModel(app)
+        regra.waitForIdle(); Thread.sleep(1_500)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        semear(app); app.container.repository.vodChanged()
+        PosicaoInicioTv.ultimoFoco = null
+        regra.setContent { InicioTv(vm, emptyList(), {}, {}) }
+        repeat(4) { Thread.sleep(500); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
+        salvar("a05-inicio-tv")
+    }
+
     @Test fun a04_tv_ao_vivo() {
         val app = regra.activity.application as App
         val vm = TvViewModel(app)

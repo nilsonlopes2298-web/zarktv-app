@@ -79,7 +79,7 @@ abstract class CapturasBase(private val sufixo: String) {
         Column(Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
             CabecalhoCel(false, subAbas, Aba.JOGOS, {}, {})
             Box(Modifier.fillMaxWidth().weight(1f)) { conteudo() }
-            BarraCelular(0, {}, {}, {})
+            BarraCelular(3, {}, {}, {})
         }
     }
 
