@@ -234,3 +234,5 @@ private fun Escudo(t: ZarkJogos.Time, tv: Boolean) {
     // Mesmo escudo da Central de Esportes: logo do time, ou escudo gerado com as iniciais quando não houver.
     Escudo(t.logo, t.nome, if (tv) 72 else 52)
 }
+
+private fun horaBr(ms: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
