@@ -1072,6 +1072,7 @@ private fun AbaJogos(vm: TvViewModel, compacto: Boolean, onAssistir: (io.github.
  * TV / TV Box: Central de Esportes para controle remoto. Mesma fonte de jogos de antes (motor esportivo quando
  * ligado; senão o modo antigo) e a mesma regra de transmissão do player (canal confirmado).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun AbaJogosTv(vm: TvViewModel, onAssistir: (io.github.axon07.channelbox.data.ZarkJogos.Jogo) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
