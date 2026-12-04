@@ -142,9 +142,21 @@ fun PerfilCel(
             ) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(ZarkCores.VermelhoSuave), contentAlignment = Alignment.Center) { AppIcon(AppIcons.Partilhar, tint = PVermelho, size = 20.dp) }
                 Spacer(Modifier.width(12.dp))
+                // Dados do "Indique e ganhe" vêm do painel (/api/indicacao). Sem resposta, não mostra números.
+                val ctxInd = androidx.compose.ui.platform.LocalContext.current
+                var ind by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<ZarkPainelExtras.Indicacao?>(null) }
+                androidx.compose.runtime.LaunchedEffect(usuario) { ind = runCatching { ZarkPainelExtras.indicacao(vm.zarkHttp, ctxInd, usuario) }.getOrNull() }
                 Column(Modifier.weight(1f)) {
-                    Text("Convidar amigos", color = PT1, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Programa de indicação: envie seu convite pelo WhatsApp", color = PT3, fontSize = 12.sp, maxLines = 2)
+                    Text("Indique e ganhe", color = PT1, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    val i = ind
+                    Text(
+                        if (i != null) "Cada amigo que assinar com o seu código te dá ${i.bonusDias} dias grátis" else "Envie seu convite pelo WhatsApp",
+                        color = PT2, fontSize = 12.sp, maxLines = 2,
+                    )
+                    if (i != null && (i.indicados > 0 || i.diasGanhos > 0)) Text(
+                        "${i.indicados} indicados · ${i.clientes} assinaram · ${i.diasGanhos} dias ganhos",
+                        color = ZarkCores.Sucesso, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
                 Text("›", color = PT3, fontSize = 20.sp)
             }
