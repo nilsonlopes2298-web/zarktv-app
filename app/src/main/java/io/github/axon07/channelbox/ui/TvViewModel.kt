@@ -163,6 +163,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Teste pelo PC (adb): nome do canal para abrir sozinho (am start … --es zark_canal "ESPN"). */
     val canalPedido = MutableStateFlow<String?>(null)
+    /** ZarkTV: jogo pedido pela notificação do lembrete (abre o jogo no canal certo). */
+    val jogoPedido = MutableStateFlow<String?>(null)
 
     val allChannels: StateFlow<List<ChannelEntity>> = combine(repo.channels, overrides, c.settings.flow, zarkAdulto) { saved, ov, s, adulto ->
         // Only channels of playlists that exist and are on: a removed playlist disappears at once,
@@ -639,6 +641,18 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<Toast?>(null)
     val toast: StateFlow<Toast?> = _toast.asStateFlow()
     private var toastId = 0
+
+    /** ZarkTV: botão "Enviar diagnóstico" (Perfil/Configurações). O suporte recebe tudo no painel e no WhatsApp. */
+    fun zarkEnviarDiagnostico(ctx: android.content.Context) {
+        showToast("Enviando diagnóstico…")
+        viewModelScope.launch {
+            val codigo = io.github.axon07.channelbox.player.ZarkDiagEnvio.enviar(ctx.applicationContext, this@TvViewModel)
+            showToast(
+                if (codigo != null) "Diagnóstico enviado! Código $codigo — o suporte já recebeu."
+                else "Não deu para enviar agora. Verifique a internet ou fale com o suporte."
+            )
+        }
+    }
 
     fun showToast(text: String) {
         _toast.value = Toast(++toastId, tr(text))

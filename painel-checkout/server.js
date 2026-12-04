@@ -142,6 +142,41 @@ function guardarErros(corpo) {
   }));
   if (novos.length) gravar(ARQ_ERROS, [...novos.reverse(), ...erros()].slice(0, 5000));
 }
+// ---------- Diagnósticos (botão "Enviar diagnóstico" do app) -----------------------------
+// O cliente toca no botão e chega aqui tudo do aparelho dele (nunca a senha). Você recebe no WhatsApp/Telegram
+// com um código, e o cliente vê o mesmo código na tela.
+const ARQ_DIAG = path.join(DADOS, 'diagnosticos.json');
+const diagnosticos = () => ler(ARQ_DIAG, []);
+const envioDiag = new Map();
+function guardarDiagnostico(b, ip) {
+  const t = Date.now();
+  const ultimos = (envioDiag.get(ip) || []).filter((x) => t - x < 10 * 60_000);
+  if (ultimos.length >= 5) return null; // no máximo 5 a cada 10 min por aparelho/rede
+  ultimos.push(t);
+  envioDiag.set(ip, ultimos);
+  const txt = (v, n = 120) => String(v ?? '').slice(0, n);
+  const codigo = String(1000 + Math.floor(Math.random() * 9000));
+  const d = {
+    codigo, quando: agora(),
+    usuario: txt(b.usuario, 60), servidor: txt(b.servidor, 40), dns: txt(b.dns, 80), internet: txt(b.internet, 20),
+    canais: Number(b.canais) || 0, carregamento: txt(b.carregamento, 200), canalAtual: txt(b.canalAtual, 80),
+    app: txt(b.app, 20), versao: txt(b.versao, 10), aparelho: txt(b.aparelho, 100), texto: txt(b.texto, 1500),
+  };
+  gravar(ARQ_DIAG, [d, ...diagnosticos()].slice(0, 500));
+  const hora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  avisarAdmin(`🩺 *Diagnóstico #${codigo}* — ZarkTV\n👤 ${d.usuario || '—'} · ${d.servidor || '—'}\n🌐 ${d.dns || '—'} · internet ${d.internet || '—'}\n📺 ${d.canais} canais · ${d.carregamento}\n📱 ${d.aparelho} · app ${d.app} (${d.versao})\n🕒 ${hora}`);
+  return codigo;
+}
+function painelDiagnosticos() {
+  const lista = diagnosticos().slice(0, 30).map((d) => `<tr><td><b>#${esc(d.codigo)}</b><br><small>${esc(new Date(d.quando).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }))}</small></td>
+<td>${esc(d.usuario)}<br><small>${esc(d.servidor)} · ${esc(d.dns)}</small></td>
+<td>${esc(d.carregamento)}<br><small>${esc(d.canais)} canais · internet ${esc(d.internet)}${d.canalAtual ? ' · assistindo ' + esc(d.canalAtual) : ''}</small></td>
+<td>${esc(d.aparelho)}<br><small>app ${esc(d.app)} (${esc(d.versao)})</small><details><summary>Detalhes</summary><pre style="white-space:pre-wrap">${esc(d.texto)}</pre></details></td></tr>`).join('');
+  return `<div class="card"><h1>Diagnósticos dos clientes</h1>
+<p class="dica">Quando o cliente toca em "Enviar diagnóstico" no app, aparece aqui e chega no seu WhatsApp com o código. Nunca vem a senha.</p>
+<table><tr><th>Código</th><th>Cliente</th><th>Situação</th><th>Aparelho</th></tr>${lista || '<tr><td colspan="4">Nenhum diagnóstico recebido ainda.</td></tr>'}</table></div>`;
+}
+
 function painelErros() {
   const todos = erros();
   const dia = Date.now() - 24 * 3600_000;
@@ -480,6 +515,7 @@ ${msg ? `<div class="card ok">${esc(msg)}</div>` : ''}
 <button>Salvar configuração</button></form>
 ${painelMonitor()}
 ${painelTelas(c)}
+${painelDiagnosticos()}
 ${painelErros()}
 ${canaisJogoHtml}
 ${painelExtras()}
@@ -793,6 +829,16 @@ async function rotas(req, res) {
   }
   if (req.method === 'POST' && rota === '/checkout/api/sessao') {
     try { return json(res, 200, verificarSessao(await lerCorpo(req, 4_000), cfg.telas || 'novo')); } catch { return json(res, 200, { ok: true }); }
+  }
+  if (req.method === 'POST' && rota === '/checkout/api/diagnostico') {
+    try {
+      const codigo = guardarDiagnostico(await lerCorpo(req, 8_000), ipDe(req));
+      if (!codigo) return json(res, 429, { ok: false });
+      return json(res, 200, { ok: true, codigo });
+    } catch (e) {
+      console.error('Diagnóstico inválido:', e.message);
+      return json(res, 400, { ok: false });
+    }
   }
   if (req.method === 'POST' && rota === '/checkout/api/erros') {
     if (limitarErros(ipDe(req))) return json(res, 429, { ok: false });

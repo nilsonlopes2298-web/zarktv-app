@@ -356,6 +356,7 @@ private fun ConteudoAjuste(secao: Secao, vm: TvViewModel, escala: Int, versao: S
                         )
                     }
                 }
+                BotaoAjuste("Enviar ao painel", false) { vm.zarkEnviarDiagnostico(ctx) }
                 BotaoAjuste("Atualizar", false) { versaoDiag++ }
                 BotaoAjuste("Zerar", false) { io.github.axon07.channelbox.player.ZarkDiag.zerar(); versaoDiag++ }
             }

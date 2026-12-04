@@ -198,6 +198,14 @@ object ZarkLembretes {
         val tinha = atual.removeAll { it.startsWith("$id|") }
         if (!tinha) atual += "$id|$inicio|$titulo"
         ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putStringSet("lembretes", atual).apply()
+        // Jogo (não programa do guia): também avisa com o app fechado, 10 min antes.
+        if (!id.startsWith("epg:")) {
+            if (tinha) io.github.axon07.channelbox.system.LembreteJogo.cancelar(ctx, id)
+            else {
+                io.github.axon07.channelbox.system.LembreteJogo.agendar(ctx, id, inicio, titulo)
+                io.github.axon07.channelbox.system.LembreteJogo.pedirPermissao(ctx)
+            }
+        }
         return !tinha
     }
 

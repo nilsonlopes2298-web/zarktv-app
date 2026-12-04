@@ -76,3 +76,10 @@ O Caddy não muda (a página de teste também fica em `/checkout`).
   Se **5 clientes diferentes** (você muda o número no admin) do mesmo servidor ficarem com canal/filme
   sem abrir em 5 minutos, chega o alerta 🟠 "vídeo não está saindo para os clientes". Demora e
   travadinha não contam. Volta ao normal depois de 10 minutos sem nenhuma falha (aviso 🟢).
+
+## Diagnósticos dos clientes (dez/2026)
+
+No app, **Perfil → Enviar diagnóstico** (ou Configurações → Diagnóstico → Enviar ao painel) manda para
+`/checkout/api/diagnostico`: usuário, servidor, domínio do DNS em uso, internet, quantos canais carregaram,
+situação do carregamento, canal atual e aparelho — **nunca a senha**. Chega no seu WhatsApp/Telegram com um
+código (ex.: *Diagnóstico #4821*) e aparece no admin no card **Diagnósticos dos clientes**.

@@ -162,6 +162,8 @@ fun UniShell(
     /** ZarkTV: filmes/séries novos que o servidor colocou (sininho). */
     conteudoNovo: List<String> = emptyList(),
     onAtualizar: () -> Unit = {},
+    /** ZarkTV: abre o guia de programação em grade (estilo Sky/Claro). */
+    onGuia: () -> Unit = {},
 ) {
     // ZarkTV Mobile (só em pé): telas no jeito da UniTV Mobile, com Início · TV · Perfil embaixo.
     if (io.github.axon07.channelbox.system.Aparelho.soCelular) {
@@ -272,7 +274,7 @@ fun UniShell(
                     Aba.TV -> AbaTv(
                         compacto, channels, groupLabel, current, favorites, upcoming, now, timeFormat,
                         onPrevGroup, onNextGroup, onPickChannel, onFull, onFavorite, onPreviewRect,
-                        groups, currentGroup, onGroup,
+                        groups, currentGroup, onGroup, onGuia,
                     )
                     // Jogo aberto: a telinha fica parada em cima; só rola quando o foco desce para os detalhes.
                     Aba.JOGOS -> if (jogoAberto != null) SemPivo { JogoAberto(
@@ -457,6 +459,7 @@ private fun AbaTv(
     groups: List<Pair<ChannelFilter, String>>,
     currentGroup: ChannelFilter,
     onGroup: (ChannelFilter) -> Unit,
+    onGuia: () -> Unit = {},
 ) {
     val previa: @Composable (Modifier) -> Unit = { mod ->
         // A prévia nunca ocupa mais que ~58% da altura: sempre sobra espaço para a programação (EPG) embaixo.
@@ -497,6 +500,19 @@ private fun AbaTv(
                 Text(current?.name ?: "", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (agora != null) {
                     Text("  ·  Agora: $agora", color = Color(0xCCFFFFFF), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                } else Spacer(Modifier.weight(1f))
+                // Guia de programação em grade: o que passa agora e depois em todos os canais.
+                var guiaFoco by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.padding(start = 10.dp).clip(RoundedCornerShape(6.dp))
+                        .background(if (guiaFoco) Color.White else Color(0x33FFFFFF))
+                        .onFocusChanged { guiaFoco = it.isFocused }
+                        .clickable { onGuia() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(AppIcons.Guide, tint = if (guiaFoco) Color.Black else Color.White, size = 16.dp)
+                    Text(" Guia", color = if (guiaFoco) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             // Agendar programação (como na UniTV): próximos programas do canal; OK marca/desmarca o aviso.

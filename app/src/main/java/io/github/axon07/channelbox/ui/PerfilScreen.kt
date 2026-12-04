@@ -141,6 +141,7 @@ fun PerfilUni(
                     }),
                     Triple(AppIcons.Film, "Player: $playerFilmes", onPlayerFilmes),
                     Triple(AppIcons.Info, "Centro de ajuda", onSuporte),
+                    Triple(AppIcons.Headset, "Enviar diagnóstico", { vm.zarkEnviarDiagnostico(ctx) }),
                     Triple(AppIcons.Close, "Limpar cache", {
                         runCatching { coil.Coil.imageLoader(ctx).memoryCache?.clear(); coil.Coil.imageLoader(ctx).diskCache?.clear() }
                         vm.showToast("Cache limpo")
