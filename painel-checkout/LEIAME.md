@@ -62,3 +62,13 @@ Tudo fica no mesmo admin (`/checkout/admin`), mais embaixo:
 Na pasta do repositório atualizado (`git pull`), entre em `painel-checkout` e rode `bash instalar.sh`.
 Ele copia o `server.js` novo e reinicia o serviço. Configuração, pedidos e senha continuam como estão.
 O Caddy não muda (a página de teste também fica em `/checkout`).
+
+## Monitor de servidores (dez/2026)
+
+- Testa **todos os DNS a cada 1 minuto sem usuário e senha** (só vê se o `player_api.php` responde) e
+  **o vídeo a cada 5 minutos** com a conta de teste de cada servidor (se cadastrada).
+- Só avisa que **caiu** depois de **3 testes seguidos com falha** (evita alarme falso); avisa que **voltou**
+  no primeiro teste bom. Um DNS sozinho caído não gera aviso: o app já troca para outro DNS.
+- Aviso no **WhatsApp** (Evolution) e, se você configurar no admin, também no **Telegram**
+  (token do bot do @BotFather + seu chat ID). Ao salvar, chega uma mensagem de teste.
+- Para atualizar: `git pull` e `bash instalar.sh` na pasta `painel-checkout`.

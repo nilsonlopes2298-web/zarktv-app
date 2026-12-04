@@ -529,37 +529,47 @@ async function testarVideo(dns, conta) {
   });
 }
 
+// Teste leve (sem usuário e senha) a cada 1 minuto: o DNS responde ao player_api.php?
+// Teste do vídeo (com a conta de teste) a cada 5 minutos. Só avisa "caiu" depois de 3 testes
+// seguidos com falha (evita alarme falso por uma piscada) e "voltou" no primeiro teste bom.
+const FALHAS_PARA_AVISAR = 3;
 let verificando = false;
-async function verificarServidores() {
+let rodadas = 0;
+async function verificarServidores(forcarVideo = false) {
   if (verificando) return;
   verificando = true;
+  const comVideo = forcarVideo || rodadas % 5 === 0;
+  rodadas++;
   try {
     const cfgWeb = await (await fetch(CONFIG_WEB, { signal: AbortSignal.timeout(10000) })).json();
     const lista = (cfgWeb.servidores || cfgWeb.servers || []).map((s) => ({ nome: s.nome || s.name || s.id, dns: (s.dns || s.urls || []).filter(Boolean) }));
     const m = monitor();
     const novo = {};
     for (const sv of lista) {
-      const dnsRes = [];
-      for (const d of sv.dns.slice(0, 6)) dnsRes.push({ dns: d, ...(await testarDns(d)) });
+      const dnsRes = await Promise.all(sv.dns.slice(0, 6).map(async (d) => ({ dns: d, ...(await testarDns(d)) })));
       const algumDns = dnsRes.some((x) => x.ok);
+      const antes = m.status[sv.nome];
       const conta = m.contas[sv.nome];
-      let video = null;
-      if (conta && conta.usuario) {
+      let video = antes?.video || null;
+      if (conta && conta.usuario && (comVideo || !video)) {
         const dnsBom = dnsRes.find((x) => x.ok)?.dns || sv.dns[0];
         video = dnsBom ? { dns: dnsBom, ...(await testarVideo(dnsBom, conta)) } : { ok: false, erro: 'nenhum DNS respondeu' };
       }
-      const ok = algumDns && (video ? video.ok : true);
-      novo[sv.nome] = { ok, dns: dnsRes, video, em: agora(), desde: m.status[sv.nome]?.ok === ok ? (m.status[sv.nome]?.desde || agora()) : agora() };
-      const antes = m.status[sv.nome];
-      const cfg = config();
+      if (!conta || !conta.usuario) video = null;
+      const testeOk = algumDns && (video ? video.ok : true);
+      const falhas = testeOk ? 0 : (antes?.falhas || 0) + 1;
+      // O estado "no ar"/"fora do ar" só muda para fora depois de FALHAS_PARA_AVISAR testes ruins seguidos.
+      const ok = testeOk ? true : (antes && antes.ok && falhas < FALHAS_PARA_AVISAR ? true : false);
+      novo[sv.nome] = { ok, falhas, dns: dnsRes, video, em: agora(), desde: antes?.ok === ok ? (antes?.desde || agora()) : agora() };
+      const hora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
       if (antes && antes.ok && !ok) {
         const motivo = !algumDns ? 'nenhum DNS respondeu' : (video?.erro || 'o vídeo não sai');
-        whats(cfg.whats.numeroAdmin, `🔴 *Servidor ${sv.nome} fora do ar* — ZarkTV\n${motivo}\n🕒 ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`);
+        avisarAdmin(`🔴 *Servidor ${sv.nome} fora do ar* — ZarkTV\n${motivo}\n(${FALHAS_PARA_AVISAR} testes seguidos, 1 por minuto)\n🕒 ${hora}`);
       } else if (antes && !antes.ok && ok) {
-        whats(cfg.whats.numeroAdmin, `🟢 *Servidor ${sv.nome} voltou* — ZarkTV\n🕒 ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`);
+        avisarAdmin(`🟢 *Servidor ${sv.nome} voltou* — ZarkTV\n🕒 ${hora}`);
       }
     }
-    gravar(ARQ_MONITOR, { ...m, status: novo, ultimo: agora() });
+    gravar(ARQ_MONITOR, { ...monitor(), status: novo, ultimo: agora() });
   } catch (e) {
     console.error('Monitor:', e.message);
   } finally {
@@ -567,7 +577,31 @@ async function verificarServidores() {
   }
 }
 setTimeout(verificarServidores, 15_000);
-setInterval(verificarServidores, 5 * 60_000);
+setInterval(verificarServidores, 60_000);
+
+/** Aviso de servidor caiu/voltou: WhatsApp (Evolution) e, se configurado, Telegram. */
+function avisarAdmin(texto) {
+  const cfg = config();
+  whats(cfg.whats.numeroAdmin, texto);
+  telegram(texto);
+}
+
+async function telegram(texto) {
+  const t = monitor().telegram || {};
+  if (!t.token || !t.chatId) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${t.token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: t.chatId, text: texto.replace(/\*/g, '') }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.ok;
+  } catch (e) {
+    console.error('Telegram não enviado:', e.message);
+    return false;
+  }
+}
 
 function painelMonitor() {
   const m = monitor();
@@ -580,7 +614,7 @@ function painelMonitor() {
   }).join('');
   const contas = nomes.map((n) => `<div class="linha"><div><label>${esc(n)} — usuário de teste</label><input name="u_${esc(n)}" value="${esc(m.contas[n]?.usuario || '')}"></div>
 <div><label>Senha</label><input name="p_${esc(n)}" type="password" placeholder="${m.contas[n]?.senha ? '•••• (salva)' : ''}"></div><div></div><div></div></div>`).join('');
-  return `<div class="card"><h1>Monitor de servidores</h1><p class="dica">Testa a cada 5 minutos${m.ultimo ? ' · último teste: ' + esc(m.ultimo) : ''}. Avisa no seu WhatsApp quando um servidor cai e quando volta.</p>
+  return `<div class="card"><h1>Monitor de servidores</h1><p class="dica">Testa os DNS a cada 1 minuto, sem usuário e senha, e o vídeo a cada 5 minutos com a conta de teste${m.ultimo ? ' · último teste: ' + esc(m.ultimo) : ''}. Avisa no seu WhatsApp${m.telegram?.token ? ' e no Telegram' : ''} quando um servidor cai (depois de 3 testes seguidos com falha) e quando volta.</p>
 <table><tr><th>Servidor</th><th>Detalhes</th></tr>${linhas}</table>
 <form method="post" action="/checkout/admin/monitor/aviso"><p>Aviso nos apps: <b>${m.avisoApps ? 'ligado' : 'desligado'}</b> — quando ligado, o cliente vê "Servidor em manutenção" no meio da tela se o servidor dele cair.</p>
 <input type="hidden" name="ligar" value="${m.avisoApps ? '0' : '1'}"><button class="btn ${m.avisoApps ? 'cinza' : ''}">${m.avisoApps ? 'Desligar aviso nos apps' : 'Ligar aviso nos apps'}</button></form>
@@ -589,6 +623,11 @@ function painelMonitor() {
 <p class="dica">Escreva um aviso e todos os clientes daquele servidor veem no meio da tela do app. Para tirar, apague o texto e salve.</p>
 ${nomes.map((n) => `<label>${esc(n)}</label><input name="a_${esc(n)}" maxlength="200" placeholder="Ex.: Servidor em manutenção, volta às 20h" value="${esc(m.avisos?.[n] || '')}">`).join('')}
 <button>Salvar avisos</button></form>
+<form class="card" method="post" action="/checkout/admin/monitor/telegram"><h2>Aviso no Telegram (opcional)</h2>
+<p class="dica">Crie um bot no @BotFather, mande uma mensagem para ele e coloque aqui o token e o seu chat ID (o @userinfobot mostra o ID). O aviso chega junto com o do WhatsApp.</p>
+<label>Token do bot</label><input name="tg_token" type="password" placeholder="${m.telegram?.token ? '•••• (salvo)' : '123456:ABC…'}">
+<label>Chat ID</label><input name="tg_chat" value="${esc(m.telegram?.chatId || '')}">
+<button>Salvar e mandar mensagem de teste</button></form>
 <form class="card" method="post" action="/checkout/admin/monitor"><h2>Contas de teste (para conferir se o vídeo sai)</h2>
 <p class="dica">Use uma conta sua de cada servidor. Fica guardada só nesta VPS.</p>${contas}<button>Salvar contas de teste</button></form>`;
 }
@@ -879,7 +918,7 @@ async function rotas(req, res) {
         if (usuario) contas[n] = { usuario, senha }; else delete contas[n];
       }
       gravar(ARQ_MONITOR, { ...m, contas });
-      verificarServidores();
+      verificarServidores(true);
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/avisos') {
@@ -894,8 +933,17 @@ async function rotas(req, res) {
       gravar(ARQ_MONITOR, { ...monitor(), avisoApps: b.ligar === '1' });
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
     }
+    if (req.method === 'POST' && rota === '/checkout/admin/monitor/telegram') {
+      const b = await lerCorpo(req);
+      const m = monitor();
+      const token = String(b.tg_token || '').trim() || m.telegram?.token || '';
+      const chatId = String(b.tg_chat || '').trim();
+      gravar(ARQ_MONITOR, { ...m, telegram: chatId ? { token, chatId } : {} });
+      if (chatId) await telegram('✅ ZarkTV Cloud: aviso de servidores ligado no Telegram.');
+      return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin?ok=1' });
+    }
     if (req.method === 'POST' && rota === '/checkout/admin/monitor/agora') {
-      await verificarServidores();
+      await verificarServidores(true);
       return enviar(res, 303, '', 'text/plain', { Location: '/checkout/admin' });
     }
     if (req.method === 'POST' && rota === '/checkout/admin/telas') {
