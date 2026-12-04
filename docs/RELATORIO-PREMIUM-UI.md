@@ -28,7 +28,22 @@ Capturas: ramo `capturas-homolog` (geradas a cada envio pelo workflow "Capturas 
 - As capturas usam os componentes reais; as de login/Início/Perfil/TV ao vivo usam o app real (classe `App`, ViewModel, banco Room com catálogo, progresso e favoritos de teste).
 - Imagens de teste: biblioteca local própria (`app/src/test/resources/imagens`, gerada por `ferramentas/gerar_imagens_teste.py`): capas, banners, estádio, escudos e logos de canais fictícios. Inclui um item com imagem inexistente (cenário "indisponível").
 
+## 2b. Compilação Release (OutOfMemoryError)
+- Falha: Build APK 47419808339, `:app:compileMobileReleaseKotlin`, `Java heap space`.
+- Causa: o workflow monta 8 variantes (debug+release × 4 sabores) num só Gradle; várias compilações Kotlin/Compose e
+  R8 rodavam juntas sem limite próprio no processo do Kotlin, e o código cresceu no redesign.
+- Correção (`gradle.properties`): `org.gradle.workers.max=2` (menos compilações ao mesmo tempo), limite explícito
+  `kotlin.daemon.jvmargs`, teto de metaspace e despejo de memória se acontecer de novo. O heap do Gradle não aumentou.
+- A homologação agora também compila Mobile/TV/ZarkPlay Release (sem enviar os APKs Release) e registra a memória
+  máxima usada (`Maximum resident set size`) no log.
+- Próximo passo sugerido: dividir `UniScreens.kt` (2,6 mil linhas) e `TvApp.kt` (3,2 mil) por área.
+
 ## 3. Auditoria de desempenho (leitura do código — nada medido em aparelho)
+Corrigido nesta rodada: (1) `/api/em-alta` numa chamada só, com cache de 10 min e nova tentativa em 1 min se falhar;
+(2) base compartilhada da Início: 2 consultas ao Room por mudança do catálogo (antes ~8), cancelada 5 s depois de
+sair da tela; (3) capa desenhada só quando a imagem falta ou falha; (4) contagem regressiva: já só roda nos cartões
+compostos (a lista horizontal só compõe o visível e o vizinho) e só antes do jogo — mantido.
+Lista original:
 Pontos de atenção, em ordem de impacto provável em celular antigo / TV Box com pouca memória:
 1. **`/api/em-alta` chamado duas vezes** na Início (`vodDestaquesWeb` e `vodTop10`): guardar a resposta por alguns minutos no ViewModel.
 2. **Muitas consultas ao banco por mudança de catálogo**: cada fileira da Início coleta um `Flow` próprio que relê o banco a cada `vodVersion`. Durante a sincronização isso repete leituras; vale agrupar em um só `Flow` da Início.
@@ -39,7 +54,18 @@ Pontos de atenção, em ordem de impacto provável em celular antigo / TV Box co
 7. Player, cache de imagens (Coil) e consultas ao painel de esportes (ETag/304, cache em disco) não foram alterados.
 Medições reais pendentes: tempo de abertura até a Início, RAM com a Início da TV aberta, FPS rolando o catálogo, tempo da primeira sincronização — em um celular antigo e numa TV Box de 1–2 GB.
 
-## 4. Classificação indicativa e controle parental — investigação
+## 4. ZarkTV Kids (classificação indicativa e perfil infantil) — implementado
+- `data/ZarkKids.kt`: perfil infantil, faixa (Livre/10/12/14), classificação lida da ficha do servidor (`age`,
+  `mpaa_rating`, `certification`…), cache persistente, consulta gradual (40 fichas por vez, uma a cada 250 ms).
+- Sem classificação = bloqueado no perfil infantil. Nome de categoria não libera nada.
+- Aplicado no ViewModel (um ponto só): Início, catálogo, busca, favoritos (separados por perfil), histórico
+  ("Continuar assistindo") e `playVod` (links diretos/próximo episódio).
+- Senha dos pais: criada ao entrar no Kids se não existir; sair e mudar a faixa sempre pedem a senha; 5 erros
+  travam por 5 min. Testes: `ZarkKidsTest`.
+- Pendente: canais ao vivo no perfil infantil (canais não têm classificação: a decisão — bloquear todos ou liberar
+  uma lista escolhida pelos pais — é sua); "Início infantil" com visual próprio; histórico em tabela separada.
+
+### Investigação original
 - A lista do servidor (Xtream `get_vod_streams` / `get_series`) não traz faixa etária. A ficha (`get_vod_info`) às vezes traz `age`/`mpaa_rating`, mas não em todos os servidores, e só item a item.
 - Hoje: aba Desenhos por categoria + exclusões; adulto bloqueado com senha; controle parental existente.
 - Proposta (não implementada nesta rodada): camada `Classificacao` com a faixa da ficha quando houver, tratando "desconhecida" como bloqueada no perfil infantil; PIN; e o mesmo filtro aplicado à busca, Início, histórico, favoritos e recomendações do perfil infantil, com testes.
@@ -51,7 +77,15 @@ Medições reais pendentes: tempo de abertura até a Início, RAM com a Início 
 - Pênaltis e "Indique e ganhe" dependem do painel atualizado na VPS.
 - Desempenho (item 3).
 
-## 6. Rollback
+## 6. Rollback (analisado com as regras de versão e assinatura do Android)
+- Homologação usa outro pacote (`.homolog`) e assinatura de depuração: instala ao lado da oficial e nunca a substitui.
+- Produção: `versionCode` vem da tag (`0.2.0` → 200). O Android não instala versão menor por cima (nem o atualizador
+  do app, que só baixa versão mais nova). Por isso o rollback de produção é publicar o código estável anterior com
+  uma tag NOVA e maior (ex.: estava 0.3.0 com problema → publicar o código da 0.2.x como 0.3.1), com a MESMA chave
+  de assinatura (segredo SIGNING_KEYSTORE do GitHub). Desinstalar e instalar de novo apagaria o login dos clientes.
+- Não executado em aparelho nesta rodada.
+
+### Passos
 1. Nada desta rodada está em produção: os clientes continuam no `main`. Para descartar, basta não juntar o ramo `homolog-esportes`.
 2. APKs de homologação usam outro pacote (`.homolog`): desinstalar o "ZarkTV (homolog)" no aparelho de teste; o app de produção não é tocado.
 3. Se um dia o ramo for publicado e der problema: publicar de novo o APK da última versão estável do `main` (mesma assinatura) e reverter o merge com `git revert -m 1 <merge>`.
