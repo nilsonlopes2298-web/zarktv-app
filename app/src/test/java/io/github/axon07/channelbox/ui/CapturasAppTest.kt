@@ -85,6 +85,25 @@ abstract class CapturasAppBase(private val sufixo: String) {
         repeat(4) { Thread.sleep(500); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
         salvar("a02-home")
     }
+
+    @Test fun a03_perfil() {
+        val app = regra.activity.application as App
+        val vm = TvViewModel(app)
+        regra.waitForIdle(); Thread.sleep(1_000)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        semear(app); app.container.repository.vodChanged()
+        val conta = io.github.axon07.channelbox.data.ZarkConfig.Login.Ok("http://dns.teste", System.currentTimeMillis() + 12L * 86_400_000 + 3_600_000, "Active")
+        regra.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                    PerfilCel(vm, "cliente123", "Five", conta, false, "Padrão", {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                }
+                BarraCelular(2, {}, {}, {})
+            }
+        }
+        repeat(3) { Thread.sleep(400); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
+        salvar("a03-perfil")
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -96,3 +115,9 @@ class CapturasAppCelularTest : CapturasAppBase("411x891")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = App::class, qualifiers = "w960dp-h540dp-land-xhdpi")
 class CapturasAppTvTest : CapturasAppBase("tv960x540")
+
+/** Tela alta (página inteira), para revisar tudo o que fica abaixo da dobra. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = App::class, qualifiers = "w411dp-h2000dp-xhdpi")
+class CapturasAppLongaTest : CapturasAppBase("pagina-inteira")

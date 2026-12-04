@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,12 +49,12 @@ import io.github.axon07.channelbox.data.ZarkConfig
 // ZarkTV Mobile: Perfil no jeito da UniTV Mobile — conta no topo, Renovar e Convidar,
 // atalhos (Favoritos, Histórico, Canais), histórico e a lista de opções, tudo rolando até o fim.
 
-private val PVermelho = Color(0xFFE50914)
-private val PFundo = Color(0xFF0F0F10)
-private val PCartao = Color(0xFF19191B)
-private val PT1 = Color(0xFFEDEDED)
-private val PT2 = Color(0xFFA1A1A6)
-private val PT3 = Color(0xFF85858B)
+private val PVermelho = ZarkCores.Vermelho
+private val PFundo = ZarkCores.Fundo
+private val PCartao = ZarkCores.Superficie
+private val PT1 = ZarkCores.Texto
+private val PT2 = ZarkCores.Texto2
+private val PT3 = ZarkCores.Texto3
 private val PLinha = Color(0x14EDEDED)
 
 @Composable
@@ -108,26 +109,47 @@ fun PerfilCel(
             }
             Spacer(Modifier.height(16.dp))
         }
-        // ---- Renovar · Convidar ----
+        // ---- Assinatura: situação, dias restantes, vencimento e renovação ----
         run {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Renovar em dourado (chama atenção sem parecer erro), com quantos dias faltam.
-                val subRenovar = when {
-                    dias == null -> "Pix na hora"
-                    dias < 0 -> "Venceu · reative agora"
-                    dias <= 5 -> "Faltam $dias dias · Pix na hora"
-                    else -> "Pix na hora · ${dias} dias restantes"
+            val situacao = when {
+                dias == null -> null
+                dias < 0 -> "VENCIDA"
+                dias <= 5 -> "VENCE EM BREVE"
+                else -> "ATIVA"
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PCartao).padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Assinatura", color = PT2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (situacao != null) ZarkSelo(situacao, when (situacao) { "ATIVA" -> ZarkCores.Sucesso.copy(alpha = 0.85f); "VENCIDA" -> PVermelho; else -> ZarkCores.Alerta.copy(alpha = 0.9f) })
                 }
-                Column(
-                    Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(12.dp))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFC83D), Color(0xFFF59E0B))))
-                        .clickable(onClick = onRenovar).padding(12.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("Renovar agora", color = Color(0xFF231800), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text(subRenovar, color = Color(0xCC231800), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                if (dias != null) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (dias < 0) "0" else "$dias", color = PT1, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        Text(if (dias == 1) " dia restante" else " dias restantes", color = PT2, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    // Barra do período (referência de 30 dias, o plano mensal).
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x22FFFFFF))) {
+                        Box(Modifier.fillMaxWidth((dias.coerceIn(0, 30) / 30f)).fillMaxHeight().background(if (dias <= 5) PVermelho else ZarkCores.Sucesso))
+                    }
+                    if (vence != null) Text((if (dias < 0) "Venceu em " else "Vence em ") + vence, color = PT3, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                } else Text("Não foi possível ler o vencimento agora.", color = PT2, fontSize = 13.sp)
+                Spacer(Modifier.height(14.dp))
+                ZarkBotao(if (dias != null && dias < 0) "Reativar com Pix" else "Renovar com Pix", Modifier.fillMaxWidth(), icone = AppIcons.Diamond, onClick = onRenovar)
+            }
+            Spacer(Modifier.height(10.dp))
+            // Indicação: convidar amigos (o link de convite já existe no app).
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PCartao).clickable(onClick = onConvidar).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(ZarkCores.VermelhoSuave), contentAlignment = Alignment.Center) { AppIcon(AppIcons.Partilhar, tint = PVermelho, size = 20.dp) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Convidar amigos", color = PT1, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Programa de indicação: envie seu convite pelo WhatsApp", color = PT3, fontSize = 12.sp, maxLines = 2)
                 }
-                CartaoTopo("Convidar amigos", "Compartilhe o app", Color(0xFF2A2A2E), Modifier.weight(1f), onConvidar)
+                Text("›", color = PT3, fontSize = 20.sp)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -149,6 +171,7 @@ fun PerfilCel(
                 items(historico, key = { it.id }) { h ->
                     Column(Modifier.width(96.dp).clickable { onAbrir(h) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(PCartao)) {
+                            CapaGerada(h.title, Modifier.fillMaxSize())
                             if (!h.poster.isNullOrBlank()) AsyncImage(h.poster, h.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.height(4.dp))
