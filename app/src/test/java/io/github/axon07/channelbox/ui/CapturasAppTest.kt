@@ -68,8 +68,12 @@ abstract class CapturasAppBase(private val sufixo: String) {
 
     @Test fun a02_home() {
         val app = regra.activity.application as App
-        semear(app)
+        // O app limpa, ao abrir, itens de listas que não existem mais: deixa essa limpeza terminar antes de semear.
         val vm = TvViewModel(app)
+        regra.waitForIdle(); Thread.sleep(1_500)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        semear(app)
+        app.container.repository.vodChanged()
         val subAbas = listOf("Recomendações" to Aba.DESTAQUES, "Jogos" to Aba.JOGOS, "Filmes" to Aba.FILMES, "Séries" to Aba.SERIES, "Animes" to Aba.ANIME, "Desenhos" to Aba.KIDS)
         regra.setContent {
             androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
@@ -78,7 +82,7 @@ abstract class CapturasAppBase(private val sufixo: String) {
                 BarraCelular(0, {}, {}, {})
             }
         }
-        Thread.sleep(800); regra.mainClock.advanceTimeBy(1_000)
+        repeat(4) { Thread.sleep(500); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
         salvar("a02-home")
     }
 }
