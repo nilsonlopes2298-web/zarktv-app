@@ -178,7 +178,7 @@ private fun FileiraTv(titulo: String, conteudo: androidx.compose.foundation.lazy
 
 /** Cartão focável da TV: com foco cresce um pouco e ganha borda branca (visível de longe). */
 @Composable
-private fun FocoTv(modifier: Modifier, onClick: () -> Unit, conteudo: @Composable () -> Unit) {
+private fun FocoTv(modifier: Modifier, onClick: () -> Unit, conteudo: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     var foco by remember { mutableStateOf(false) }
     val escala by animateFloatAsState(if (foco) ZarkLeve.escala(1.07f) else 1f, label = "focoTv")
     Box(
