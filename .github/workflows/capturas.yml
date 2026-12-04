@@ -27,6 +27,7 @@ jobs:
         run: |
           for f in app/build/test-results/testUnicoDebugUnitTest/*Capturas*.xml; do sed -n '/<failure/,/<\/failure>/p' "$f" | head -60; done
       - name: Guardar as capturas no ramo capturas-homolog
+        if: always()
         run: |
           set -e
           mkdir -p /tmp/cap && cp app/build/capturas/*.png /tmp/cap/

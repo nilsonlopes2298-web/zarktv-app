@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -170,11 +171,13 @@ internal fun AberturaQuadro(t: Float, leve: Boolean) {
                 val meia = size.width / 2f * abre
                 val cx = size.width / 2f
                 val alto = (if (leve) 2.dp else 3.dp).toPx()
-                // halo largo e suave
-                if (!leve) drawRect(
-                    Brush.verticalGradient(listOf(Color.Transparent, ZarkAnimacao.corEfeito.copy(alpha = 0.22f * apaga), Color.Transparent), startY = cy - 70.dp.toPx(), endY = cy + 70.dp.toPx()),
-                    topLeft = Offset(cx - meia, cy - 70.dp.toPx()), size = androidx.compose.ui.geometry.Size(meia * 2, 140.dp.toPx()),
-                )
+                // halo suave (elipse com gradiente radial: sem bordas retas)
+                if (!leve && meia > 1f) scale(1f, 0.16f, pivot = Offset(cx, cy)) {
+                    drawCircle(
+                        Brush.radialGradient(listOf(ZarkAnimacao.corEfeito.copy(alpha = 0.30f * apaga), Color.Transparent), center = Offset(cx, cy), radius = meia),
+                        radius = meia, center = Offset(cx, cy),
+                    )
+                }
                 // linha do feixe: forte no centro, sumindo nas pontas
                 drawRect(
                     Brush.horizontalGradient(listOf(Color.Transparent, ZarkAnimacao.corBrilho.copy(alpha = apaga), Color.White.copy(alpha = apaga), ZarkAnimacao.corBrilho.copy(alpha = apaga), Color.Transparent), startX = cx - meia, endX = cx + meia),
