@@ -35,8 +35,13 @@ object ZarkEsportes {
 
     fun iniciar(ctx: Context) { app = ctx.applicationContext }
 
+    /** Só para testes: endereço fixo e relógio controlado. */
+    @Volatile internal var urlForcada: String? = null
+    @Volatile internal var relogio: () -> Long = { System.currentTimeMillis() }
+
     /** Endereço da API do motor, ou null = motor desligado para este aparelho. */
     fun url(): String? {
+        urlForcada?.let { return it.trimEnd('/') }
         val c = app ?: return null
         // Homologação: endereço de teste embutido (o APK de homologação não depende do config.json).
         io.github.axon07.channelbox.BuildConfig.ESPORTES_URL.takeIf { it.startsWith("http") }?.let { return it.trimEnd('/') }
@@ -60,6 +65,7 @@ object ZarkEsportes {
     private val trava = Mutex()
     private data class Guardado(val etag: String?, val corpo: String, val recebidaEm: Long, val consultadoEm: Long)
     private val memoria = HashMap<String, Guardado>()
+    internal fun limparParaTeste() { memoria.clear() }
 
     private fun arquivo(chave: String): File? = app?.let { File(it.cacheDir, "esportes-" + chave.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json") }
 
@@ -85,7 +91,7 @@ object ZarkEsportes {
     private suspend fun pegar(http: OkHttpClient, caminho: String, validadeMs: Long): Pair<Guardado?, Boolean> = withContext(Dispatchers.IO) {
         val base = url() ?: return@withContext null to false
         trava.withLock {
-            val agora = System.currentTimeMillis()
+            val agora = relogio()
             val mem = memoria[caminho] ?: lerDisco(caminho)?.also { memoria[caminho] = it }
             if (mem != null && agora - mem.consultadoEm < validadeMs) return@withContext mem to true
             val req = Request.Builder().url(base + caminho).header("Accept-Encoding", "gzip").apply { mem?.etag?.let { header("If-None-Match", it) } }.build()
@@ -114,7 +120,7 @@ object ZarkEsportes {
         if (g == null) return Lista(emptyList(), "offline", 0L)
         val o = runCatching { Json.parseToJsonElement(g.corpo) as JsonObject }.getOrNull() ?: return Lista(emptyList(), "offline", g.recebidaEm)
         val lista = (o["jogos"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::jogo) }
-        val fonte = if (guardado && System.currentTimeMillis() - g.recebidaEm > 60_000) "offline" else o.s("fonte") ?: "ok"
+        val fonte = if (guardado && relogio() - g.recebidaEm > 60_000) "offline" else o.s("fonte") ?: "ok"
         return Lista(lista, fonte, g.recebidaEm)
     }
 

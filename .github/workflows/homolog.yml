@@ -1,0 +1,29 @@
+name: APK de homologação
+
+# Só para TESTE: gera os APKs de homologação (pacote ".homolog", instalam AO LADO do app oficial,
+# não se atualizam sozinhos e não vão para os clientes). Ficam só como artefato desta execução no GitHub
+# (precisa estar logado para baixar). Nada é publicado em Releases.
+on:
+  push:
+    branches: [homolog-esportes]
+  workflow_dispatch:
+
+jobs:
+  homolog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Testes automáticos do app
+        run: ./gradlew --no-daemon testUnicoDebugUnitTest
+      - name: APKs de homologação (TV, celular e ZarkPlay)
+        run: ./gradlew --no-daemon assembleTvHomolog assembleMobileHomolog assembleZarkplayHomolog
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks-homologacao
+          path: app/build/outputs/apk/**/homolog/*.apk
+          retention-days: 14
