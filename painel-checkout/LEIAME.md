@@ -111,3 +111,17 @@ No app, **Perfil → Enviar diagnóstico** (ou Configurações → Diagnóstico 
 `/checkout/api/diagnostico`: usuário, servidor, domínio do DNS em uso, internet, quantos canais carregaram,
 situação do carregamento, canal atual e aparelho — **nunca a senha**. Chega no seu WhatsApp/Telegram com um
 código (ex.: *Diagnóstico #4821*) e aparece no admin no card **Diagnósticos dos clientes**.
+
+## Homologação do motor esportivo na VPS (isolada da produção)
+
+Na pasta `painel-checkout/homologacao` do repositório (ramo `homolog-esportes`), como root:
+
+```
+bash instalar-homolog.sh                                   # instala o serviço de teste (porta 3190, só local)
+node /opt/zarktv-esportes-homolog/homologacao/validar-fonte.js   # valida a fonte real (≈45 consultas lentas)
+bash /opt/zarktv-esportes-homolog/homologacao/medir.sh 30        # mede CPU, memória, disco e consultas por 30 min
+```
+
+Não toca em `/opt/zarktv-checkout` nem no serviço `zarktv-checkout`. Serviço próprio `zarktv-esportes-homolog`
+com limite de 256 MB e 25% de um núcleo. Remover: `systemctl disable --now zarktv-esportes-homolog &&
+rm -rf /opt/zarktv-esportes-homolog /etc/systemd/system/zarktv-esportes-homolog.service`.
