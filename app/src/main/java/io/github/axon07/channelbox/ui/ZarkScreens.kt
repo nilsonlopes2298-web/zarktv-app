@@ -116,6 +116,7 @@ fun ZarkLoginScreen(
     var erro by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
     var sawRunning by remember { mutableStateOf(false) }
+    var sucesso by remember { mutableStateOf(false) }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
@@ -123,7 +124,17 @@ fun ZarkLoginScreen(
         if (!submitted) return@LaunchedEffect
         if (refreshState is RefreshState.Running && !refreshState.background) sawRunning = true
         val pronto = refreshState is RefreshState.Done || (refreshState as? RefreshState.Running)?.background == true
-        if (sawRunning && pronto) onDone()
+        if (sawRunning && pronto && !sucesso) {
+            // Deu certo: animação de boas-vindas e só então a tela inicial.
+            sucesso = true
+            delay(2_200)
+            onDone()
+        }
+    }
+
+    if (sucesso) {
+        ZarkEntrouComSucesso()
+        return
     }
 
     // Já entrou: tela de carregamento até os canais, filmes e séries chegarem.
@@ -163,7 +174,7 @@ fun ZarkLoginScreen(
                     vm.zarkConta.value = r
                     submitted = true
                     sawRunning = false
-                    vm.savePlaylist(
+                    vm.zarkEntrarNovaConta(
                         Playlist(
                             id = Playlist.newId(),
                             name = server.name,
@@ -574,6 +585,61 @@ private fun BotaoIconeTexto(texto: String, icone: androidx.compose.ui.graphics.v
             AppIcon(icone, tint = Color.White, size = 18.dp)
             Spacer(Modifier.width(8.dp))
             Text(texto, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** ZarkTV: entrou e o conteúdo carregou — círculo vermelho com o "✓" se desenhando e a mensagem de boas-vindas. */
+@Composable
+fun ZarkEntrouComSucesso() {
+    val circulo = remember { androidx.compose.animation.core.Animatable(0f) }
+    val traco = remember { androidx.compose.animation.core.Animatable(0f) }
+    val texto = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        circulo.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 260f))
+    }
+    LaunchedEffect(Unit) {
+        delay(250)
+        traco.animateTo(1f, tween(450, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        delay(500)
+        texto.animateTo(1f, tween(500))
+    }
+    ZarkFundo {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(28.dp)) {
+            androidx.compose.foundation.Canvas(
+                Modifier.size(120.dp).graphicsLayer { scaleX = circulo.value; scaleY = circulo.value }
+            ) {
+                drawCircle(Color(0xFFE50914))
+                drawCircle(Color(0x33FFFFFF), radius = size.minDimension / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+                val w = size.width; val h = size.height
+                val a = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.52f)
+                val b = androidx.compose.ui.geometry.Offset(w * 0.44f, h * 0.67f)
+                val c = androidx.compose.ui.geometry.Offset(w * 0.73f, h * 0.36f)
+                val l1 = (b - a).getDistance(); val l2 = (c - b).getDistance()
+                val feito = traco.value * (l1 + l2)
+                val tracoLargura = 9.dp.toPx()
+                if (feito > 0f) {
+                    val fim1 = if (feito >= l1) b else a + (b - a) * (feito / l1)
+                    drawLine(Color.White, a, fim1, strokeWidth = tracoLargura, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    if (feito > l1) {
+                        val fim2 = b + (c - b) * ((feito - l1) / l2).coerceAtMost(1f)
+                        drawLine(Color.White, b, fim2, strokeWidth = tracoLargura, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.graphicsLayer { alpha = texto.value; translationY = (1f - texto.value) * 24.dp.toPx() },
+            ) {
+                Text("Tudo certo!", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Aproveite os melhores jogos, filmes e séries",
+                    color = Color(0xCCFFFFFF), fontSize = 16.sp, textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

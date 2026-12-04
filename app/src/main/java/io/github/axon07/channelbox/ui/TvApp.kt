@@ -247,6 +247,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     /** ZarkTV: aba aberta na tela principal (TV, Destaques, Filmes…) e onde fica a prévia do canal. */
     /** Muda toda vez que o app volta para a frente (para religar o vídeo). */
     var voltouToken by remember { mutableIntStateOf(0) }
+    val contaToken by vm.zarkContaToken.collectAsStateWithLifecycle()
     val donoCiclo = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(donoCiclo) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
@@ -1870,8 +1871,10 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             },
             update = { view ->
                 // ZarkTV: ao voltar do app minimizado, religa o vídeo na tela (senão só tocava o som).
-                if (view.tag != voltouToken) {
-                    view.tag = voltouToken
+                // Também religa quando entra numa conta/servidor novo: não fica a imagem do servidor anterior.
+                val ligaToken = "$voltouToken-$contaToken"
+                if (view.tag != ligaToken) {
+                    view.tag = ligaToken
                     view.player = null
                     view.player = vm.player.exo
                 }

@@ -1538,13 +1538,21 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
         player.aoDesistir = {
             val ch = _current.value
-            if (ch != null) {
+            if (ch != null) viewModelScope.launch {
+                // ZarkTV: antes de dizer que o canal caiu, confere a conta (ex.: Five com 1 tela já em uso em
+                // outro aparelho entrega a lista mas recusa o vídeo). Se for isso, avisa claramente e não pula de canal.
+                val aviso = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { zarkAvisoConta() }
+                if (_current.value?.id != ch.id) return@launch
+                if (aviso != null) {
+                    showToast(aviso)
+                    return@launch
+                }
                 jaTentados += ch.id
                 val alt = versaoAlternativa(ch)?.takeIf { it.id !in jaTentados }
                 if (alt != null) {
                     showToast("${ch.name} está fora do ar. Abrindo ${alt.name}…")
                     tune(alt)
-                }
+                } else showToast("${ch.name} não abriu agora. Tente outro canal ou fale com o suporte.")
             }
         }
         // A reload that fails while last time's channels are there: a short note, not a full-screen error.
@@ -1992,6 +2000,30 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshNow() = reload { }
 
     fun savePlaylist(p: Playlist) = reload { c.settings.savePlaylist(p) }
+
+    /** Muda a cada conta/servidor novo: a tela do vídeo é religada e não sobra imagem do servidor anterior. */
+    val zarkContaToken = MutableStateFlow(0)
+
+    /**
+     * ZarkTV: entrou com usuário e senha (na tela de entrada ou pelo QR Code). Começa do zero: nada do
+     * servidor/conta anterior fica (canal tocando, último canal, imagem parada, canais, filmes, séries, jogos).
+     */
+    fun zarkEntrarNovaConta(p: Playlist) = reload {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { stopVod() }
+            player.esquecer()
+            _current.value = null
+            previous = null
+            jaTentados.clear()
+            zarkContaToken.value++
+            c.settings.setLastChannel("")
+            // Só a conta nova fica (uma conta Xtream antiga que tenha sobrado sai junto com o conteúdo dela).
+            c.settings.current().playlists.filter { it.id != p.id && it.type == SourceType.XTREAM }
+                .forEach { c.settings.removePlaylist(it.id) }
+            repo.clearSavedData()
+            c.settings.savePlaylist(p)
+        }
+    }
 
     // ---- ZarkTV: servidores do painel, troca automática de DNS e vencimento ----------------
 
