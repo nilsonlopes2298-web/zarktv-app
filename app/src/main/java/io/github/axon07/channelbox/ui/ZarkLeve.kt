@@ -9,18 +9,55 @@ import android.content.Context
  * as imagens em qualidade mais leve. Detectado sozinho na abertura do app.
  */
 object ZarkLeve {
-    @Volatile var ativo = false
+    /**
+     * Perfil de desempenho. Os três usam as MESMAS telas e funções; muda só o processamento visual:
+     *  LEVE        — TV Box 1–2 GB / low-RAM: sem zoom no foco, sem transições, imagens RGB565, menos downloads ao
+     *                mesmo tempo, cache de imagens menor (10% da memória do app).
+     *  EQUILIBRADO — padrão: animações leves, cache de 20%.
+     *  AVANCADO    — aparelhos fortes: mesmas animações, cache de 25%.
+     * Automático pelo aparelho (memória total, low-RAM do Android, núcleos, limite de memória por app); o cliente
+     * pode fixar um no Perfil/Configurações. Se o Android avisar falta de memória, cai para LEVE até reabrir o app.
+     */
+    enum class Perfil(val nome: String) { LEVE("Leve"), EQUILIBRADO("Equilibrado"), AVANCADO("Avançado") }
+
+    @Volatile var perfil = Perfil.EQUILIBRADO
+        private set
+    @Volatile var automatico = Perfil.EQUILIBRADO
         private set
 
+    /** Mantido por compatibilidade: todo o app já consulta "ativo" para o modo leve. */
+    val ativo: Boolean get() = perfil == Perfil.LEVE
+
+    private fun p(c: Context) = c.getSharedPreferences("zarktv", Context.MODE_PRIVATE)
+
     fun detectar(ctx: Context) {
-        ativo = runCatching {
+        automatico = runCatching {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
             val gb = mem.totalMem / (1024.0 * 1024 * 1024)
             val nucleos = Runtime.getRuntime().availableProcessors()
-            am.isLowRamDevice || gb < 2.5 || (nucleos <= 4 && gb < 3.5) || am.memoryClass <= 192
-        }.getOrDefault(false)
+            when {
+                am.isLowRamDevice || gb < 2.5 || (nucleos <= 4 && gb < 3.5) || am.memoryClass <= 192 -> Perfil.LEVE
+                gb >= 6 && nucleos >= 8 && am.memoryClass >= 384 -> Perfil.AVANCADO
+                else -> Perfil.EQUILIBRADO
+            }
+        }.getOrDefault(Perfil.EQUILIBRADO)
+        val manual = p(ctx).getString("desempenho", null)?.let { n -> Perfil.values().firstOrNull { it.name == n } }
+        perfil = manual ?: automatico
     }
+
+    /** Escolha do cliente: null = automático. Vale ao reabrir o app (o carregador de imagens é criado na abertura). */
+    fun escolher(ctx: Context, novo: Perfil?) {
+        p(ctx).edit().apply { if (novo == null) remove("desempenho") else putString("desempenho", novo.name) }.apply()
+        detectar(ctx)
+    }
+    fun escolhaManual(ctx: Context): Perfil? = p(ctx).getString("desempenho", null)?.let { n -> Perfil.values().firstOrNull { it.name == n } }
+
+    /** O Android avisou pouca memória: fica leve até o app ser reaberto. */
+    fun pressaoDeMemoria() { perfil = Perfil.LEVE }
+
+    /** Parte da memória do app usada pelo cache de imagens. */
+    val fracaoCacheImagens: Double get() = when (perfil) { Perfil.LEVE -> 0.10; Perfil.EQUILIBRADO -> 0.20; Perfil.AVANCADO -> 0.25 }
 
     /** Zoom do foco: no modo leve fica parado (sem animação). */
     fun escala(f: Float): Float = if (ativo) 1f else f

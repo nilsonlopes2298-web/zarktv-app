@@ -215,6 +215,18 @@ fun PerfilCel(
                 }
                 Linha(AppIcons.Play, "Player de filmes", playerFilmes, onPlayerFilmes)
                 Linha(AppIcons.Resolucao, "Configurações", null, onConfiguracoes)
+                // Desempenho: Automático → Leve → Equilibrado → Avançado (mesmas funções, muda só o visual).
+                run {
+                    val ctxD = androidx.compose.ui.platform.LocalContext.current
+                    var v by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+                    val manual = androidx.compose.runtime.remember(v) { ZarkLeve.escolhaManual(ctxD) }
+                    val rotulo = manual?.nome ?: "Automático (${ZarkLeve.automatico.nome})"
+                    Linha(AppIcons.Box, "Desempenho do aparelho", rotulo, {
+                        val ordem = listOf(null) + ZarkLeve.Perfil.values().toList()
+                        ZarkLeve.escolher(ctxD, ordem[(ordem.indexOf(manual) + 1) % ordem.size]); v++
+                        vm.showToast("Vale completo ao reabrir o app")
+                    })
+                }
                 Linha(AppIcons.Headset, "Enviar diagnóstico", "para o suporte", onClick = { vm.zarkEnviarDiagnostico(ctxDiag) })
                 Linha(AppIcons.Externo, "Verificar atualização", "v" + vm.appVersion, onAtualizar, ultima = true)
             }

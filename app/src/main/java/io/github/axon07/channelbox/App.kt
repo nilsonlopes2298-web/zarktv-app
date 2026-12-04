@@ -75,6 +75,15 @@ class App : Application(), ImageLoaderFactory {
      * headers, which would otherwise make every scroll download them again; those are ignored.
      * The cache is capped (small devices) and Android may clear it when space runs low.
      */
+    /** Pouca memória no aparelho: cai para o modo leve e esvazia o cache de imagens em memória. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            io.github.axon07.channelbox.ui.ZarkLeve.pressaoDeMemoria()
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
+        }
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             // Posters come from slow servers: more downloads at once, and give up sooner on stuck ones.
@@ -93,7 +102,7 @@ class App : Application(), ImageLoaderFactory {
             .respectCacheHeaders(false)
             .allowRgb565(io.github.axon07.channelbox.ui.ZarkLeve.ativo)
             .crossfade(!io.github.axon07.channelbox.ui.ZarkLeve.ativo)
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(io.github.axon07.channelbox.ui.ZarkLeve.fracaoCacheImagens).build() }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("images"))
