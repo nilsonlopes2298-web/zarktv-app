@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -207,5 +208,5 @@ dependencies {
 tasks.withType<Test>().configureEach {
     if (project.hasProperty("semCapturas")) filter.excludeTestsMatching("*Capturas*")
     // Nenhum teste pode ficar preso para sempre.
-    timeout.set(java.time.Duration.ofMinutes(20))
+    timeout.set(Duration.ofMinutes(20))
 }
