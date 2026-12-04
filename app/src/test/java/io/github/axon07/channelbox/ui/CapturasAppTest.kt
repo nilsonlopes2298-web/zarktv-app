@@ -104,6 +104,37 @@ abstract class CapturasAppBase(private val sufixo: String) {
         repeat(3) { Thread.sleep(400); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
         salvar("a03-perfil")
     }
+
+    @Test fun a04_tv_ao_vivo() {
+        val app = regra.activity.application as App
+        val vm = TvViewModel(app)
+        val nomes = listOf("Globo SP FHD" to "Abertos", "SBT HD" to "Abertos", "Band HD" to "Abertos", "SporTV FHD" to "Esportes", "SporTV 2 HD" to "Esportes",
+            "ESPN 4K" to "Esportes", "Premiere Clubes FHD" to "Esportes", "HBO FHD" to "Filmes", "Telecine Action HD" to "Filmes", "Discovery Kids HD" to "Infantil",
+            "Cartoon Network HD" to "Infantil", "GloboNews HD" to "Notícias")
+        val canais = nomes.mapIndexed { i, (n, g) ->
+            io.github.axon07.channelbox.data.ChannelEntity(id = "c$i", number = i + 1, name = n, groupTitle = g, logoUrl = null, streamUrl = "http://x/$i.ts", epgId = "e$i")
+        }
+        val agora = System.currentTimeMillis()
+        val progs = listOf("Jornal Hoje", "Novela das Seis", "Futebol: Flamengo x Palmeiras", "Seleção SporTV", "Filme: Duna")
+        val guia = canais.associate { c ->
+            val i = c.number
+            c.id to listOf(
+                io.github.axon07.channelbox.data.ProgramEntity(epgId = c.epgId!!, start = agora - (10 + i * 3) * 60_000L, stop = agora + (35 - i) * 60_000L, title = progs[i % progs.size], description = null),
+                io.github.axon07.channelbox.data.ProgramEntity(epgId = c.epgId!!, start = agora + (35 - i) * 60_000L, stop = agora + (95 - i) * 60_000L, title = progs[(i + 2) % progs.size], description = null),
+            )
+        }
+        regra.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
+                CabecalhoCel(true, emptyList(), Aba.TV, {}, {})
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                    TvCelular(vm, canais, canais[3], setOf("c3", "c0"), guia, agora, {}, {}, {}, {}, listOf(ChannelFilter.All to "Todos"), ChannelFilter.All, {})
+                }
+                BarraCelular(1, {}, {}, {})
+            }
+        }
+        repeat(3) { Thread.sleep(300); regra.mainClock.advanceTimeBy(500); regra.waitForIdle() }
+        salvar("a04-tv-ao-vivo")
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

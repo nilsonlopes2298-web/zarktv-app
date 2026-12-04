@@ -101,10 +101,7 @@ fun PerfilCel(
                 Column(Modifier.weight(1f)) {
                     Text(usuario.ifBlank { "Minha conta" }, color = PT1, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(servidor.ifBlank { "ZarkTV" }, color = PT3, fontSize = 13.sp, maxLines = 1)
-                    if (vence != null) Text(
-                        if (dias != null && dias < 0) "Vencido em $vence" else "Vence em $vence" + (dias?.let { "  ·  faltam $it dias" } ?: ""),
-                        color = if (dias != null && dias <= 5) PVermelho else PT2, fontSize = 13.sp,
-                    )
+                    // Vencimento e dias restantes ficam só no cartão da assinatura (sem repetir aqui).
                 }
             }
             Spacer(Modifier.height(16.dp))

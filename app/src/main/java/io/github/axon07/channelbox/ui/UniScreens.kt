@@ -2172,7 +2172,7 @@ private fun ChipCel(nome: String, sel: Boolean, onClick: () -> Unit) {
  * direita. Ao entrar já abre o último canal (ou o primeiro); tocar de novo no mesmo canal = tela cheia.
  */
 @Composable
-private fun TvCelular(
+internal fun TvCelular(
     vm: TvViewModel,
     channels: List<ChannelEntity>,
     current: ChannelEntity?,
