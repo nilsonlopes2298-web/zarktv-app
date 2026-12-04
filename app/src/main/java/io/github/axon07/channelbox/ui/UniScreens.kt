@@ -1589,9 +1589,9 @@ internal val voltouDoCanal = androidx.compose.runtime.mutableStateOf(false)
 // Mesmas telas do Web Play no celular (tv.zarktvqx.cfd): Início · TV · Perfil embaixo;
 // no Início as abas Recomendações · Jogos · Filmes · Séries em cima.
 
-private val VermelhoCel = Color(0xFFE50914)
-private val FundoCel = Color(0xFF0F0F10)
-private val CartaoCel = Color(0xFF19191B)
+private val VermelhoCel = ZarkCores.Vermelho
+private val FundoCel = ZarkCores.Fundo
+private val CartaoCel = ZarkCores.Superficie
 private val ElevadoCel = Color(0xFF232325)
 private val Texto1 = Color(0xFFEDEDED)
 private val Texto2 = Color(0xFFA1A1A6)
@@ -1667,40 +1667,8 @@ private fun ShellCelular(
     // senão a janelinha fica preta (só tocava na tela cheia).
     val comVideo = naTv || (tab == Aba.JOGOS && jogoAberto != null)
     Column(Modifier.fillMaxSize().background(if (comVideo) Color.Transparent else FundoCel)) {
-        // ---- Topo: ZarkTV e pesquisa ----
-        Row(Modifier.fillMaxWidth().background(FundoCel).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(AppIcons.Play, tint = VermelhoCel, size = 22.dp)
-            Spacer(Modifier.width(2.dp))
-            Text("Zark", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-            Text("TV", color = VermelhoCel, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-            Spacer(Modifier.width(12.dp))
-            Row(
-                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(ElevadoCel)
-                    .border(1.dp, LinhaCel, RoundedCornerShape(10.dp)).clickable { buscando = true }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(AppIcons.Search, tint = Texto3, size = 16.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(if (naTv) "Pesquisa por canal" else "Pesquisar pelo título", color = Texto3, fontSize = 14.sp, maxLines = 1)
-            }
-        }
-        // ---- Abas de cima (só no Início): texto, a escolhida em vermelho com o tracinho embaixo (UniTV) ----
-        if (!naTv) {
-            LazyRow(
-                Modifier.fillMaxWidth().background(FundoCel),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                items(subAbas) { (nome, aba) ->
-                    val sel = aba == tab
-                    Column(Modifier.clickable { onTab(aba) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(nome, color = if (sel) VermelhoCel else Texto1, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.width(20.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) VermelhoCel else Color.Transparent))
-                    }
-                }
-            }
-        }
+        // ---- Topo: ZarkTV, pesquisa e abas (componente compartilhado com as capturas de tela) ----
+        CabecalhoCel(naTv, subAbas, tab, onTab) { buscando = true }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
                 Aba.TV -> TvCelular(vm, channels, current, favorites, upcoming, now, onPickChannel, onFull, onFavorite, onPreviewRect, groups, currentGroup, onGroup)
@@ -2449,4 +2417,44 @@ internal fun statusFinal(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo): St
     j.codigo.contains("AET", true) || j.codigo.contains("EXTRA", true) -> "Encerrado (prorrogação)"
     j.codigo.contains("CANCEL", true) -> "Cancelado"
     else -> "Encerrado"
+}
+
+/** Cabeçalho do celular: logomarca ZarkTV, pesquisa e as abas de cima (Recomendações, Jogos, Filmes…). */
+@Composable
+internal fun CabecalhoCel(naTv: Boolean, subAbas: List<Pair<String, Int>>, tab: Int, onTab: (Int) -> Unit, onBuscar: () -> Unit) {
+    Column {
+    Row(Modifier.fillMaxWidth().background(FundoCel).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(AppIcons.Play, tint = VermelhoCel, size = 22.dp)
+        Spacer(Modifier.width(2.dp))
+        Text("Zark", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        Text("TV", color = VermelhoCel, fontSize = 21.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(ElevadoCel)
+                .border(1.dp, LinhaCel, RoundedCornerShape(10.dp)).clickable(onClick = onBuscar).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(AppIcons.Search, tint = Texto3, size = 16.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(if (naTv) "Pesquisa por canal" else "Pesquisar pelo título", color = Texto3, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+    // ---- Abas de cima (só no Início): texto, a escolhida em vermelho com o tracinho embaixo (UniTV) ----
+    if (!naTv) {
+        LazyRow(
+            Modifier.fillMaxWidth().background(FundoCel),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            items(subAbas) { (nome, aba) ->
+                val sel = aba == tab
+                Column(Modifier.clickable { onTab(aba) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(nome, color = if (sel) VermelhoCel else Texto1, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(20.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (sel) VermelhoCel else Color.Transparent))
+                }
+            }
+        }
+    }
+    }
 }

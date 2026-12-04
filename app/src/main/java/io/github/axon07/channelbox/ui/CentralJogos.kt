@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -41,29 +42,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import io.github.axon07.channelbox.data.ZarkEsportes
 import io.github.axon07.channelbox.data.ZarkJogos
 import kotlinx.coroutines.delay
 
-// Cores do Design System ZarkTV (ZarkDS.kt).
-private val CPreto = ZarkCores.Fundo
-private val CSuperficie = ZarkCores.Superficie
-private val CSuperficie2 = ZarkCores.Superficie2
-private val CBorda = ZarkCores.Borda
-private val CVermelho = ZarkCores.Vermelho
-private val CTexto = ZarkCores.Texto
-private val CTexto2 = ZarkCores.Texto2
-private val CVerde = ZarkCores.Sucesso
+private val C = ZarkCores
 
-private enum class Filtro(val rotulo: String, val icone: androidx.compose.ui.graphics.vector.ImageVector) { HOJE("Hoje", AppIcons.Calendario), AMANHA("Amanhã", AppIcons.Calendario), AOVIVO("Ao vivo", AppIcons.AoVivo), FAVORITOS("Favoritos", AppIcons.Estrela), LIGAS("Ligas", AppIcons.Trofeu) }
+private enum class Filtro(val rotulo: String) { AOVIVO("Ao vivo"), HOJE("Hoje"), AMANHA("Amanhã"), FAVORITOS("Favoritos"), LIGAS("Ligas") }
 
 /**
- * ZarkTV Mobile — Central de Esportes (motor esportivo ligado).
- * Filtros (Hoje, Amanhã, Ao vivo, Favoritos, Ligas) + calendário de 7 dias, busca por time, destaques do dia
- * com contagem regressiva, jogos agrupados por campeonato em cartões compactos (o cartão inteiro abre a
- * partida), placar e minuto ao vivo, selo "Transmissão confirmada" e lembrete direto no cartão.
- * Atualiza a cada 30 s só enquanto a tela está aberta; abre na hora com o que já está guardado.
+ * ZarkTV Mobile — Central de Esportes (motor esportivo ligado). Fica dentro do cabeçalho do app (logomarca, abas)
+ * e acima da barra inferior: aqui só o conteúdo esportivo, sem repetir a marca.
  */
 @Composable
 internal fun CentralJogosCel(
@@ -98,7 +87,7 @@ internal fun CentralJogosCel(
     )
 }
 
-/** Parte visual da Central de Esportes (sem carregar nada): usada pelo app e pelas capturas de tela automáticas. */
+/** Parte visual da Central (sem carregar nada): a mesma usada no app e nas capturas de tela automáticas. */
 @Composable
 internal fun CentralJogosConteudo(
     jogos: List<ZarkJogos.Jogo>?,
@@ -117,8 +106,12 @@ internal fun CentralJogosConteudo(
     var liga by remember { mutableStateOf<String?>(null) }
     var busca by remember { mutableStateOf("") }
     var buscando by remember { mutableStateOf(false) }
+    // Sem conexão: placares e minutos são do último recebimento, não "ao vivo".
+    val offline = fonte == "offline"
+    val horaRecebida = if (recebida > 0) hora(recebida) else null
 
     val todos = jogos
+    val aoVivoQtd = todos.orEmpty().count { it.estado == "in" }
     val lista = todos.orEmpty()
         .filter { filtro != Filtro.AOVIVO || it.estado == "in" }
         .filter { filtro != Filtro.FAVORITOS || favoritos.any { f -> it.casa.nome.contains(f, true) || it.fora.nome.contains(f, true) } }
@@ -127,35 +120,16 @@ internal fun CentralJogosConteudo(
     val destaques = todos.orEmpty().filter { it.estado != "post" }.sortedByDescending { it.relevancia }.take(5)
 
     LazyColumn(
-        Modifier.fillMaxSize().background(CPreto),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().background(C.Fundo),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
     ) {
-        // ---- Cabeçalho compacto ----
+        // ---- Filtros: uma linha compacta (36 dp + espaço de toque), busca por time no fim ----
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(AppIcons.Trofeu, tint = CVermelho, size = 20.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Central de Esportes", color = CTexto, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Box(Modifier.size(40.dp).clip(CircleShape).clickable { buscando = !buscando; if (!buscando) busca = "" }, contentAlignment = Alignment.Center) {
-                    AppIcon(if (buscando) AppIcons.Close else AppIcons.Search, tint = CTexto, size = 20.dp)
-                }
-            }
-        }
-        if (buscando) item {
-            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CSuperficie).border(1.dp, CBorda, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-                if (busca.isEmpty()) Text("Buscar time…", color = CTexto2, fontSize = 15.sp)
-                BasicTextField(busca, { busca = it.take(40) }, singleLine = true, textStyle = TextStyle(color = CTexto, fontSize = 15.sp), cursorBrush = SolidColor(CVermelho), modifier = Modifier.fillMaxWidth())
-            }
-        }
-        // ---- Filtros ----
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Filtro.values().forEach { f ->
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                items(Filtro.values().toList(), key = { it.name }) { f ->
                     val sel = filtro == f
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (sel) CVermelho else CSuperficie)
-                            .border(1.dp, if (sel) CVermelho else CBorda, RoundedCornerShape(12.dp))
+                    Row(
+                        Modifier.height(36.dp).clip(ZarkCanto.pilula).background(if (sel) C.Vermelho else C.Superficie)
                             .clickable {
                                 filtro = f
                                 when (f) {
@@ -164,87 +138,113 @@ internal fun CentralJogosConteudo(
                                     else -> Unit
                                 }
                                 if (f != Filtro.LIGAS) liga = null
-                            }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppIcon(f.icone, tint = if (sel) Color.White else CTexto, size = 20.dp)
-                        Spacer(Modifier.height(4.dp))
-                        Text(f.rotulo, color = if (sel) Color.White else CTexto, fontSize = 12.sp, maxLines = 1)
+                        if (f == Filtro.AOVIVO) { Box(Modifier.size(7.dp).clip(CircleShape).background(if (sel) Color.White else C.Vermelho)); Spacer(Modifier.width(6.dp)) }
+                        Text(f.rotulo + if (f == Filtro.AOVIVO && aoVivoQtd > 0) " · $aoVivoQtd" else "", color = C.Texto, fontSize = 13.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+                item(key = "busca") {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(if (buscando) C.Superficie2 else C.Superficie).clickable { buscando = !buscando; if (!buscando) busca = "" }, contentAlignment = Alignment.Center) {
+                        AppIcon(if (buscando) AppIcons.Close else AppIcons.Search, tint = C.Texto, size = 17.dp)
                     }
                 }
             }
         }
-        // ---- Calendário horizontal (7 dias) ou campeonatos ----
-        if (filtro == Filtro.LIGAS) item {
-            val ligas = todos.orEmpty().map { it.ligaSlug to it.liga }.distinct()
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ligas, key = { it.first }) { (id, nome) -> Pilula(nome, liga == id) { liga = if (liga == id) null else id } }
+        if (buscando) item {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().clip(ZarkCanto.medio).background(C.Superficie).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                if (busca.isEmpty()) Text("Buscar time…", color = C.Texto2, fontSize = 15.sp)
+                BasicTextField(busca, { busca = it.take(40) }, singleLine = true, textStyle = TextStyle(color = C.Texto, fontSize = 15.sp), cursorBrush = SolidColor(C.Vermelho), modifier = Modifier.fillMaxWidth())
             }
-        } else if (calendario.isNotEmpty()) item {
-            val estado = rememberLazyListState()
-            LazyRow(state = estado, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        }
+        // ---- Calendário compacto: dia, data e quantos jogos (ou quantos ao vivo) ----
+        if (filtro == Filtro.LIGAS) item {
+            val ligas = todos.orEmpty().map { Triple(it.ligaSlug, it.liga, it.ligaLogo) }.distinctBy { it.first }
+            LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ligas, key = { it.first }) { (id, nome, logo) ->
+                    val sel = liga == id
+                    Row(Modifier.height(36.dp).clip(ZarkCanto.pilula).background(if (sel) C.Vermelho else C.Superficie).clickable { liga = if (sel) null else id }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LigaSimbolo(logo, nome, 16); Spacer(Modifier.width(6.dp)); Text(nome, color = C.Texto, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+        } else if (calendario.size > 2) item {
+            val hoje = calendario.getOrNull(1)?.first
+            LazyRow(Modifier.padding(top = 12.dp), state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(calendario.drop(1), key = { it.first }) { (data, qtd, vivo) ->
-                    val sel = (dia ?: calendario.getOrNull(1)?.first) == data
+                    val sel = (dia ?: hoje) == data
                     Column(
-                        Modifier.width(54.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) CSuperficie2 else Color.Transparent)
-                            .border(1.dp, if (sel) CVermelho else CBorda, RoundedCornerShape(10.dp))
+                        Modifier.width(56.dp).clip(ZarkCanto.medio).background(if (sel) C.Superficie2 else Color.Transparent)
                             .clickable {
-                                val novo = if (data == calendario.getOrNull(1)?.first) null else data
+                                val novo = if (data == hoje) null else data
                                 onDia(novo)
                                 filtro = if (novo == null) Filtro.HOJE else if (data == calendario.getOrNull(2)?.first) Filtro.AMANHA else filtro
-                            }
-                            .padding(vertical = 6.dp),
+                            }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(semana(data), color = CTexto2, fontSize = 11.sp)
-                        Text(data.takeLast(2), color = CTexto, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(if (vivo > 0) "● $vivo" else "$qtd", color = if (vivo > 0) CVermelho else CTexto2, fontSize = 10.sp)
+                        Text(if (data == hoje) "Hoje" else semana(data), color = if (sel) C.Texto else C.Texto2, fontSize = 11.sp, maxLines = 1)
+                        Text(data.takeLast(2), color = C.Texto, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (vivo > 0) "$vivo ao vivo" else if (qtd == 1) "1 jogo" else "$qtd jogos",
+                            color = if (vivo > 0) C.Vermelho else C.Texto3, fontSize = 9.sp, maxLines = 1,
+                        )
+                        Box(Modifier.padding(top = 3.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (sel) C.Vermelho else Color.Transparent))
                     }
                 }
             }
         }
-        // ---- Aviso honesto quando a central/fonte falha ----
+        // ---- Aviso honesto (central fora / fonte instável) ----
         if (fonte != "ok") item {
-            val hora = if (recebida > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(recebida)) else null
-            Text(
+            ZarkAviso(
                 when (fonte) {
-                    "offline" -> "Sem conexão com a central agora." + (hora?.let { " Mostrando os dados de $it." } ?: "")
+                    "offline" -> "Sem conexão com a central." + (horaRecebida?.let { " Última atualização às $it: placares e minutos podem estar desatualizados." } ?: "")
                     "sem-dados" -> "Os jogos ainda não chegaram da fonte. Tente em instantes."
                     else -> "A fonte dos placares está instável: alguns podem estar atrasados."
                 },
-                color = Color(0xFFFFC857), fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x22FFC857)).padding(10.dp),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth(),
             )
         }
-        // ---- Destaques ----
+        // ---- Destaques (carrossel com indicador de página) ----
         if (destaques.isNotEmpty() && filtro != Filtro.LIGAS && busca.isBlank()) item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(destaques, key = { "d" + it.id }) { j -> Destaque(j, temCanal(j)) { onAbrir(j) } }
+            val estado = rememberLazyListState()
+            val pagina by remember { derivedStateOf { estado.firstVisibleItemIndex } }
+            BoxWithConstraints(Modifier.padding(top = 14.dp)) {
+                val largura = maxWidth - 32.dp
+                Column {
+                    LazyRow(state = estado, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(destaques, key = { "d" + it.id }) { j -> Destaque(j, temCanal(j), j.id in lembrados, offline, horaRecebida, Modifier.width(largura), { onLembrar(j) }) { onAbrir(j) } }
+                    }
+                    if (destaques.size > 1) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                        destaques.indices.forEach { i ->
+                            Box(Modifier.padding(horizontal = 3.dp).height(5.dp).width(if (i == pagina) 16.dp else 5.dp).clip(CircleShape).background(if (i == pagina) C.Vermelho else C.Texto3))
+                        }
+                    }
+                }
             }
         }
         // ---- Lista por campeonato ----
         when {
-            todos == null -> item { Text("Carregando jogos…", color = CTexto2, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
-            lista.isEmpty() -> item { Text(if (busca.isNotBlank()) "Nenhum jogo com \"$busca\"." else "Nenhum jogo aqui.", color = CTexto2, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
+            todos == null -> item { Text("Carregando jogos…", color = C.Texto2, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
+            lista.isEmpty() -> item { Text(if (busca.isNotBlank()) "Nenhum jogo com \"$busca\"." else "Nenhum jogo aqui.", color = C.Texto2, fontSize = 14.sp, modifier = Modifier.padding(24.dp)) }
             else -> {
                 item {
-                    Text(
-                        (if (dia == null) "Todos os jogos de hoje" else "Jogos de ${dia!!.takeLast(2)}/${dia!!.substring(5, 7)}") + " (${lista.size})",
-                        color = CTexto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 6.dp),
-                    )
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (dia == null) "Jogos de hoje" else "Jogos de ${dia.takeLast(2)}/${dia.substring(5, 7)}", color = C.Texto, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("  ${lista.size}", color = C.Texto2, fontSize = 15.sp)
+                    }
                 }
                 lista.groupBy { it.liga }.forEach { (nomeLiga, doLiga) ->
                     item(key = "liga-$nomeLiga") {
-                        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            doLiga.first().ligaLogo?.let { AsyncImage(it, null, modifier = Modifier.size(18.dp)) }
+                        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LigaSimbolo(doLiga.first().ligaLogo, nomeLiga, 18)
                             Spacer(Modifier.width(8.dp))
-                            Text(nomeLiga, color = CTexto2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(nomeLiga, color = C.Texto2, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     items(doLiga, key = { it.id }) { j ->
-                        CartaoCentral(j, temCanal(j), j.id in lembrados,
-                            onLembrar = { onLembrar(j) },
-                            onAbrir = { onAbrir(j) })
+                        CartaoCentral(j, temCanal(j), j.id in lembrados, offline, onLembrar = { onLembrar(j) }, onAbrir = { onAbrir(j) })
                     }
                 }
             }
@@ -252,129 +252,161 @@ internal fun CentralJogosConteudo(
     }
 }
 
+/**
+ * Destaque: fundo de estádio desenhado, campeonato com símbolo, escudos grandes, placar ou contagem regressiva no
+ * centro, indicador de transmissão e o botão certo para o momento do jogo.
+ */
 @Composable
-private fun Pilula(nome: String, sel: Boolean, onClick: () -> Unit) {
-    Text(
-        nome, color = if (sel) Color.White else CTexto, fontSize = 13.sp, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (sel) CVermelho else CSuperficie)
-            .border(1.dp, if (sel) CVermelho else CBorda, RoundedCornerShape(20.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
-}
-
-/** Destaque do dia: escudos grandes, contagem regressiva em tempo real (local, sem consultar nada), botão. */
-@Composable
-private fun Destaque(j: ZarkJogos.Jogo, temCanal: Boolean, onClick: () -> Unit) {
+private fun Destaque(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean, offline: Boolean, horaRecebida: String?, modifier: Modifier, onLembrar: () -> Unit, onClick: () -> Unit) {
     var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(j.id) { while (true) { delay(1_000); agora = System.currentTimeMillis() } }
-    Column(
-        Modifier.width(300.dp).clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A0A0D), CSuperficie)))
-            .border(1.dp, Color(0x55E50914), RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            j.ligaLogo?.let { AsyncImage(it, null, modifier = Modifier.size(16.dp)) }
-            Spacer(Modifier.width(6.dp))
-            Text(j.liga, color = CTexto2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Time(j.casa, Modifier.weight(1f), 54)
-            Column(Modifier.width(110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                when (j.estado) {
-                    "pre" -> {
-                        Text("${diaDoJogo(j.inicio)} às ${hora(j.inicio)}", color = CTexto, fontSize = 13.sp, textAlign = TextAlign.Center)
-                        val falta = (j.inicio - agora).coerceAtLeast(0) / 1000
-                        if (falta in 1..(48 * 3600)) Text(
-                            "%02d:%02d:%02d".format(falta / 3600, falta % 3600 / 60, falta % 60),
-                            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(CVermelho).padding(horizontal = 8.dp, vertical = 2.dp),
+    if (j.estado == "pre") LaunchedEffect(j.id) { while (true) { delay(1_000); agora = System.currentTimeMillis() } }
+    Box(modifier.height(220.dp).clip(ZarkCanto.grande).clickable(onClick = onClick)) {
+        FundoEstadio(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LigaSimbolo(j.ligaLogo, j.liga, 18)
+                Spacer(Modifier.width(6.dp))
+                Text(j.liga, color = C.Texto, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                when {
+                    j.estado == "in" && !offline -> ZarkSelo("AO VIVO")
+                    j.estado == "in" -> ZarkSelo("ÀS ${horaRecebida ?: "--:--"}", C.Superficie2)
+                }
+            }
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                TimeDestaque(j.casa, Modifier.weight(1f))
+                Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (j.estado == "pre") {
+                        Text("${diaDoJogo(j.inicio)} · ${hora(j.inicio)}", color = C.Texto2, fontSize = 12.sp, maxLines = 1)
+                        val falta = ((j.inicio - agora).coerceAtLeast(0) / 1000)
+                        if (falta in 1..(48 * 3600)) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Bloco("%02d".format(falta / 3600)); Text(":", color = C.Texto2, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 2.dp))
+                            Bloco("%02d".format(falta % 3600 / 60)); Text(":", color = C.Texto2, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 2.dp))
+                            Bloco("%02d".format(falta % 60))
+                        }
+                    } else {
+                        Text("${j.casa.placar ?: 0}  –  ${j.fora.placar ?: 0}", color = C.Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            if (j.estado == "in") (if (offline) "${j.relogio.ifBlank { "ao vivo" }} (às ${horaRecebida ?: "--:--"})" else statusAoVivo(j)) else statusFinal(j),
+                            color = if (j.estado == "in" && !offline) C.Vermelho else C.Texto2, fontSize = 12.sp, maxLines = 1,
                         )
                     }
-                    else -> {
-                        Text("${j.casa.placar ?: 0} - ${j.fora.placar ?: 0}", color = CTexto, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text(if (j.estado == "in") statusAoVivo(j) else statusFinal(j), color = if (j.estado == "in") CVermelho else CTexto2, fontSize = 12.sp, maxLines = 1)
-                    }
+                }
+                TimeDestaque(j.fora, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IndicadorTransmissao(temCanal, j.estado)
+                Spacer(Modifier.weight(1f))
+                val pertoDoJogo = j.inicio - agora < 30 * 60_000
+                when {
+                    j.estado == "in" && temCanal -> ZarkBotao("Assistir agora", icone = AppIcons.Play, onClick = onClick)
+                    j.estado == "pre" && temCanal && pertoDoJogo -> ZarkBotao("Assistir pré-jogo", icone = AppIcons.Play, onClick = onClick)
+                    j.estado == "pre" -> ZarkBotao(if (lembrado) "Lembrete ativo" else "Lembrar", principal = !lembrado, icone = AppIcons.Bell, onClick = onLembrar)
+                    else -> ZarkBotao("Ver detalhes", principal = false, onClick = onClick)
                 }
             }
-            Time(j.fora, Modifier.weight(1f), 54)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (temCanal) CVermelho else CSuperficie2).padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIcon(AppIcons.Play, tint = Color.White, size = 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Text(if (temCanal) (if (j.estado == "in") "Assistir agora" else "Acompanhar jogo") else "Ver detalhes", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun Time(t: ZarkJogos.Time, modifier: Modifier, tamanho: Int) {
+private fun Bloco(t: String) {
+    Text(t, color = C.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.Vermelho).padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+@Composable
+private fun TimeDestaque(t: ZarkJogos.Time, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(tamanho.dp), contentAlignment = Alignment.Center) {
-            if (t.logo != null) AsyncImage(t.logo, t.nome, modifier = Modifier.size(tamanho.dp))
-            else Box(Modifier.size(tamanho.dp).clip(CircleShape).background(CSuperficie2), contentAlignment = Alignment.Center) {
-                Text(t.nome.take(1).uppercase(), color = CTexto2, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(t.nome, color = CTexto, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Escudo(t.logo, t.nome, 56)
+        Spacer(Modifier.height(6.dp))
+        Text(t.nome, color = C.Texto, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
-/** Cartão compacto: o cartão inteiro abre a partida; o sininho marca o lembrete sem abrir. */
+/** "● Transmissão confirmada" (verde) ou "Sem transmissão ainda" (cinza). Some depois do jogo. */
 @Composable
-private fun CartaoCentral(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean, onLembrar: () -> Unit, onAbrir: () -> Unit) {
+private fun IndicadorTransmissao(temCanal: Boolean, estado: String) {
+    if (estado == "post") return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (temCanal) C.Sucesso else C.Texto3))
+        Spacer(Modifier.width(6.dp))
+        Text(if (temCanal) "Transmissão confirmada" else "Sem transmissão ainda", color = if (temCanal) C.Sucesso else C.Texto2, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+/**
+ * Cartão compacto, sem borda pesada: horário/status numa coluna fixa à esquerda, escudos e times no meio com o
+ * placar alinhado, sininho (jogos que vão começar) e ícone de TV quando a transmissão está confirmada.
+ * Só o jogo ao vivo ganha um contorno vermelho fino (e nunca quando os dados estão desatualizados).
+ */
+@Composable
+private fun CartaoCentral(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean, offline: Boolean, onLembrar: () -> Unit, onAbrir: () -> Unit) {
+    val vivo = j.estado == "in"
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CSuperficie)
-            .border(1.dp, if (j.estado == "in") Color(0x66E50914) else CBorda, RoundedCornerShape(12.dp))
+        Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(ZarkCanto.medio).background(C.Superficie)
+            .then(if (vivo && !offline) Modifier.border(1.dp, C.Vermelho.copy(alpha = 0.45f), ZarkCanto.medio) else Modifier)
             .clickable(onClick = onAbrir).padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            LinhaTime(j.casa, j.estado != "pre")
-            Spacer(Modifier.height(6.dp))
-            LinhaTime(j.fora, j.estado != "pre")
-        }
-        Column(Modifier.width(112.dp), horizontalAlignment = Alignment.End) {
-            Text(
-                when (j.estado) { "in" -> statusAoVivo(j); "post" -> statusFinal(j); else -> if (j.codigo.contains("POSTPONED", true)) "Adiado" else hora(j.inicio) },
-                color = if (j.estado == "in") CVermelho else if (j.estado == "post") CTexto2 else CTexto, fontSize = if (j.estado == "pre") 16.sp else 12.sp,
-                fontWeight = if (j.estado == "pre") FontWeight.Bold else FontWeight.Medium, maxLines = 2, textAlign = TextAlign.End,
-            )
-            if (temCanal && j.estado != "post") Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(CVerde))
-                Spacer(Modifier.width(4.dp))
-                Text("Transmissão", color = CVerde, fontSize = 11.sp)
+        Column(Modifier.width(58.dp)) {
+            when (j.estado) {
+                "pre" -> {
+                    Text(if (j.codigo.contains("POSTPONED", true)) "Adiado" else hora(j.inicio), color = C.Texto, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (diaDoJogo(j.inicio) != "Hoje") Text(diaDoJogo(j.inicio), color = C.Texto3, fontSize = 10.sp, maxLines = 1)
+                }
+                "in" -> {
+                    Text(if (offline) j.relogio.ifBlank { "Vivo" } else statusCurto(j), color = if (offline) C.Texto2 else C.Vermelho, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (offline) Text("atrasado", color = C.Alerta, fontSize = 10.sp, maxLines = 1)
+                }
+                else -> Text(if (j.codigo.contains("PEN", true)) "Fim (pên.)" else if (j.codigo.contains("AET", true)) "Fim (pror.)" else "Fim", color = C.Texto3, fontSize = 12.sp, maxLines = 1)
             }
         }
-        if (j.estado == "pre") Box(
-            Modifier.padding(start = 6.dp).size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (lembrado) Color(0x33E50914) else CSuperficie2).clickable(onClick = onLembrar),
-            contentAlignment = Alignment.Center,
-        ) { AppIcon(AppIcons.Bell, tint = if (lembrado) CVermelho else CTexto, size = 18.dp) }
-        else Spacer(Modifier.width(46.dp))
+        Box(Modifier.width(1.dp).height(36.dp).background(C.Borda))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            LinhaTime(j.casa, j.estado != "pre", vencedor(j, true))
+            Spacer(Modifier.height(6.dp))
+            LinhaTime(j.fora, j.estado != "pre", vencedor(j, false))
+        }
+        Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (j.estado == "pre") Box(
+                Modifier.size(40.dp).clip(CircleShape).background(if (lembrado) C.VermelhoSuave else Color.Transparent).clickable(onClick = onLembrar),
+                contentAlignment = Alignment.Center,
+            ) { AppIcon(AppIcons.Bell, tint = if (lembrado) C.Vermelho else C.Texto2, size = 18.dp) }
+            if (temCanal && j.estado != "post") AppIcon(AppIcons.Tv, tint = C.Sucesso, size = 15.dp, modifier = Modifier.padding(top = 2.dp))
+        }
     }
+}
+
+/** null = empate/sem resultado; true/false = este lado venceu ou perdeu (o perdedor fica mais apagado). */
+private fun vencedor(j: ZarkJogos.Jogo, casa: Boolean): Boolean? {
+    if (j.estado != "post") return null
+    val a = j.casa.placar?.toIntOrNull() ?: return null
+    val b = j.fora.placar?.toIntOrNull() ?: return null
+    if (a == b) return null
+    return if (casa) a > b else b > a
+}
+
+private fun statusCurto(j: ZarkJogos.Jogo): String = when {
+    j.codigo.contains("HALFTIME", true) -> "Interv."
+    j.codigo.contains("SHOOTOUT", true) -> "Pênaltis"
+    j.codigo.contains("EXTRA", true) -> "Pror. " + j.relogio
+    j.codigo.contains("SUSPENDED", true) || j.codigo.contains("DELAYED", true) -> "Parado"
+    j.relogio.isNotBlank() -> j.relogio
+    else -> "Ao vivo"
 }
 
 @Composable
-private fun LinhaTime(t: ZarkJogos.Time, comPlacar: Boolean) {
+private fun LinhaTime(t: ZarkJogos.Time, comPlacar: Boolean, venceu: Boolean?) {
+    val cor = if (venceu == false) C.Texto2 else C.Texto
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // Escudo; sem imagem (ou enquanto carrega), as iniciais do time num círculo.
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (t.logo == null) CSuperficie2 else Color.Transparent), contentAlignment = Alignment.Center) {
-            if (t.logo != null) AsyncImage(t.logo, null, modifier = Modifier.size(24.dp))
-            else Text(t.nome.take(1).uppercase(), color = CTexto2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(t.nome, color = CTexto, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (comPlacar) Text(t.placar ?: "-", color = CTexto, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+        Escudo(t.logo, t.nome, 22)
+        Spacer(Modifier.width(10.dp))
+        Text(t.nome, color = cor, fontSize = 15.sp, fontWeight = if (venceu == true) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (comPlacar) Text(t.placar ?: "-", color = cor, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(26.dp))
     }
 }
 
-private fun hora(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
+internal fun hora(ms: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(ms))
 private fun semana(data: String) = runCatching {
     val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(data)!!
     java.text.SimpleDateFormat("EEE", java.util.Locale("pt", "BR")).format(d).take(3).replaceFirstChar { it.uppercase() }
