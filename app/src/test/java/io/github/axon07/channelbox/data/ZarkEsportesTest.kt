@@ -44,7 +44,6 @@ class ZarkEsportesTest {
         assertEquals("in", j.estado); assertEquals("67'", j.relogio); assertEquals("2", j.casa.placar)
         assertEquals(listOf("Five: PREMIERE 2"), j.canaisPainel)
         assertEquals(null, l.jogos[1].casa.placar)
-        assertEquals(1_733_349_600_000L + 0L == 0L, false)
     }
 
     @Test fun dentro_de_15s_nao_pede_de_novo_e_depois_usa_304() = runBlocking {
@@ -56,7 +55,8 @@ class ZarkEsportesTest {
         agora += 16_000
         val l = ZarkEsportes.jogos(http)               // pergunta com If-None-Match e recebe 304
         assertEquals(2, srv.requestCount)
-        assertEquals("\"v1\"", srv.takeRequest().let { srv.takeRequest().getHeader("If-None-Match") })
+        srv.takeRequest()                              // 1º pedido
+        assertEquals("\"v1\"", srv.takeRequest().getHeader("If-None-Match"))
         assertEquals(2, l.jogos.size)
     }
 
