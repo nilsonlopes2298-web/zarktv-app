@@ -118,7 +118,7 @@ abstract class CapturasAppBase(private val sufixo: String) {
         val progs = listOf("Jornal Hoje", "Novela das Seis", "Futebol: Flamengo x Palmeiras", "Seleção SporTV", "Filme: Duna")
         val guia = canais.associate { c ->
             val i = c.number
-            c.id to listOf(
+            c.epgId!! to listOf(
                 io.github.axon07.channelbox.data.ProgramEntity(epgId = c.epgId!!, start = agora - (10 + i * 3) * 60_000L, stop = agora + (35 - i) * 60_000L, title = progs[i % progs.size], description = null),
                 io.github.axon07.channelbox.data.ProgramEntity(epgId = c.epgId!!, start = agora + (35 - i) * 60_000L, stop = agora + (95 - i) * 60_000L, title = progs[(i + 2) % progs.size], description = null),
             )
