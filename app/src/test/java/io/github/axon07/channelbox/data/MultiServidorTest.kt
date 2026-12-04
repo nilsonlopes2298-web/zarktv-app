@@ -17,6 +17,9 @@ import org.junit.Test
  * Servidores simulados (dados sintéticos) com formatos diferentes. Passar aqui NÃO prova compatibilidade com um
  * fornecedor real — só que o app não mistura dados e não quebra quando falta algo.
  */
+// Robolectric: o leitor de JSON do Xtream é o do Android (android.util.JsonReader).
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
 class MultiServidorTest {
     private val servidores = mutableListOf<MockWebServer>()
     @After fun fim() { servidores.forEach { runCatching { it.shutdown() } } }

@@ -18,6 +18,11 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # Android de teste do Robolectric em cache (o Maven às vezes recusa o download com 429).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-34
       - name: Testes automáticos do app
         run: ./gradlew --no-daemon testUnicoDebugUnitTest -PsemCapturas
       - name: APKs de homologação (TV, celular e ZarkPlay)
