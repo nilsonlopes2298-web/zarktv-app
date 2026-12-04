@@ -224,7 +224,7 @@ private fun CartaoJogoTv(j: ZarkJogos.Jogo, modifier: Modifier, onClick: () -> U
                     Escudo(j.casa.logo, j.casa.nome, 44)
                     Text(j.casa.nome, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
-                Text(if (j.estado == "pre") horaJogo(j.inicio) else "${j.casa.placar ?: 0} – ${j.fora.placar ?: 0}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(if (j.estado == "pre") horaJogo(j.inicio) else "${j.casa.placar ?: "-"} – ${j.fora.placar ?: "-"}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Escudo(j.fora.logo, j.fora.nome, 44)
                     Text(j.fora.nome, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

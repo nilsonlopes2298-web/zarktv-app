@@ -173,7 +173,7 @@ private fun PainelJogoTv(j: ZarkJogos.Jogo, temCanal: Boolean, lembrado: Boolean
                             color = C.Texto, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
                         )
                     } else {
-                        Text("${j.casa.placar ?: 0}  –  ${j.fora.placar ?: 0}", color = C.Texto, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${j.casa.placar ?: "-"}  –  ${j.fora.placar ?: "-"}", color = C.Texto, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(
                             if (j.estado == "in") (if (offline) "${j.relogio.ifBlank { "ao vivo" }} (às ${horaRecebida ?: "--:--"})" else statusAoVivo(j)) else statusFinal(j),
                             color = if (j.estado == "in" && !offline) C.Vermelho else C.Texto2, fontSize = 15.sp, maxLines = 1,

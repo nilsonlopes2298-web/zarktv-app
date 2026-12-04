@@ -214,7 +214,7 @@ private fun InfoDestaque(s: SlideEntrada, tv: Boolean, rodapeTv: String?) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Escudo(j.casa, tv)
                     Text(
-                        if (j.estado == "in" || j.estado == "post") "${j.casa.placar ?: 0}  x  ${j.fora.placar ?: 0}" else "x",
+                        if (j.estado == "in" || j.estado == "post") "${j.casa.placar ?: "-"}  x  ${j.fora.placar ?: "-"}" else "x",
                         color = Color.White, fontSize = if (tv) 40.sp else 26.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = if (tv) 24.dp else 16.dp),
                     )

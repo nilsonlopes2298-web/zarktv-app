@@ -1050,7 +1050,7 @@ private fun AbaJogos(vm: TvViewModel, compacto: Boolean, onAssistir: (io.github.
                             j.casa.logo?.let { AsyncImage(it, null, modifier = Modifier.size(if (compacto) 30.dp else 42.dp)) }
                             Column(Modifier.width(if (compacto) 84.dp else 130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    if (j.estado == "pre") hora.format(java.util.Date(j.inicio)) else "${j.casa.placar ?: 0} x ${j.fora.placar ?: 0}",
+                                    if (j.estado == "pre") hora.format(java.util.Date(j.inicio)) else "${j.casa.placar ?: "-"} x ${j.fora.placar ?: "-"}",
                                     color = Color.White, fontSize = if (compacto) 18.sp else 26.sp, fontWeight = FontWeight.Bold,
                                 )
                                 Text(
@@ -2075,7 +2075,7 @@ private fun CartaoJogoCel(j: io.github.axon07.channelbox.data.ZarkJogos.Jogo, mo
             TimeCel(j.casa.nome, j.casa.logo, Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                 // Sempre duas linhas (número grande + linha pequena), para o cartão não mudar de tamanho.
-                val grande = if (aoVivo || j.estado == "post") "${j.casa.placar ?: 0}  x  ${j.fora.placar ?: 0}" else hora
+                val grande = if (aoVivo || j.estado == "post") "${j.casa.placar ?: "-"}  x  ${j.fora.placar ?: "-"}" else hora
                 val pequena = when {
                     aoVivo -> j.detalhe.ifBlank { "Começou $hora" }
                     j.estado == "post" -> "Fim de jogo"

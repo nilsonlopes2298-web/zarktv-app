@@ -103,7 +103,7 @@ internal fun PlacarPartida(j: ZarkJogos.Jogo, compacto: Boolean, modifier: Modif
             TimePartida(j.casa, compacto, Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (compacto) 120.dp else 150.dp)) {
                 Text(
-                    if (j.estado == "pre") horaJogo(j.inicio) else "${j.casa.placar ?: 0} – ${j.fora.placar ?: 0}",
+                    if (j.estado == "pre") horaJogo(j.inicio) else "${j.casa.placar ?: "-"} – ${j.fora.placar ?: "-"}",
                     color = C.Texto, fontSize = if (compacto) 28.sp else 36.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 )
                 Spacer(Modifier.height(4.dp))
