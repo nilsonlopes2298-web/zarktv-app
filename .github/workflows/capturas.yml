@@ -38,14 +38,23 @@ jobs:
         if: failure()
         run: |
           for f in app/build/test-results/testUnicoDebugUnitTest/*Capturas*.xml; do sed -n '/<failure/,/<\/failure>/p' "$f" | head -60; done
-      - name: Guardar as capturas no ramo capturas-homolog
+      - name: Guardar as capturas no ramo capturas-homolog (por data e commit, últimas 10 execuções)
         if: always()
         run: |
           set -e
-          mkdir -p /tmp/cap && cp app/build/capturas/*.png /tmp/cap/
+          PASTA="$(date -u +%F_%H%M)_${GITHUB_SHA::7}"
+          git clone -q --depth 1 --branch capturas-homolog "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" /tmp/cap 2>/dev/null || { mkdir -p /tmp/cap; git -C /tmp/cap init -q -b capturas-homolog; }
           cd /tmp/cap
-          git init -q -b capturas-homolog
+          rm -f *.png   # formato antigo (tudo na raiz)
+          mkdir -p "$PASTA" referencia-aprovada
+          cp "$GITHUB_WORKSPACE"/app/build/capturas/*.png "$PASTA"/ 2>/dev/null || true
+          rm -rf ultima && cp -r "$PASTA" ultima
+          # Retenção: mantém as 10 execuções mais novas; "referencia-aprovada" (capturas aprovadas) nunca é apagada.
+          ls -d 20*_* 2>/dev/null | sort | head -n -10 | xargs -r rm -rf
+          # Índice: tela, cenário e aparelho/resolução saem do nome do arquivo (ex.: 08-partida-antes-411x891.png).
+          { echo "Capturas da homologação — ramo homolog-esportes"; echo; echo "Pasta | commit | data"; for d in $(ls -d 20*_* | sort -r); do echo "$d | ${d##*_} | ${d%%_*}"; done;
+            echo; echo "Arquivos da última ($PASTA): <número>-<tela>-<cenário>-<aparelho ou resolução>.png"; ls "$PASTA"; } > LEIAME.txt
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          echo "Capturas da homologação (commit ${GITHUB_SHA::7}, $(date -u +%F' '%H:%MZ))" > LEIAME.txt
-          git add -A && git commit -q -m "Capturas ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" capturas-homolog
+          # Sem histórico (só a árvore atual): as pastas antigas apagadas não ocupam espaço no repositório.
+          git checkout -q --orphan nova && git add -A && git commit -q -m "Capturas ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" nova:capturas-homolog

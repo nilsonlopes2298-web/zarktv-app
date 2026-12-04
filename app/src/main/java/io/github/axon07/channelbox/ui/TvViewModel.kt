@@ -1,5 +1,7 @@
 package io.github.axon07.channelbox.ui
 
+import kotlinx.coroutines.sync.withLock
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -100,6 +103,9 @@ const val VOD_CONTINUE = "\u0000continue"
 
 /** ZarkTV: pseudo-categoria "Meus favoritos" (filmes e séries). */
 const val VOD_FAVORITOS = "\u0000favoritos"
+
+/** Quantos filmes/séries mais recentes a Início lê de uma vez (base compartilhada entre as fileiras). */
+private const val BASE_INICIO = 450
 
 /** How much of the timeline the guide shows at once. */
 const val GUIDE_SPAN = 2 * HOUR
@@ -1050,20 +1056,33 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
      * depois os lançamentos (ano atual e anterior) com melhor nota. [kind] null = filmes e séries juntos.
      * Muda conforme os clientes assistem e conforme entra coisa nova no servidor. Sem adulto.
      */
+    // "Em alta" do site: uma chamada só, compartilhada pela Início (banner + fileira) e guardada por 10 minutos.
+    // Antes eram duas chamadas a cada mudança do catálogo (durante a sincronização isso repetia muitas vezes).
+    private val emAltaTrava = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var emAltaCache: Pair<Long, List<String>>? = null
+    private suspend fun emAlta(): List<String> = emAltaTrava.withLock {
+        emAltaCache?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000L }?.let { return@withLock it.second }
+        val lista = runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                c.http.newCall(okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
+                    if (!r.isSuccessful) null else (kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonArray)
+                        ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                }
+            }
+        }.getOrNull()
+        // Falhou: devolve o que tinha (ou vazio) e tenta de novo em 1 minuto, não a cada recomposição.
+        if (lista == null) { emAltaCache = (System.currentTimeMillis() - 9 * 60_000L) to (emAltaCache?.second ?: emptyList()); return@withLock emAltaCache!!.second }
+        emAltaCache = System.currentTimeMillis() to lista
+        lista
+    }
+
     fun vodTop10(kind: String?): Flow<List<VodEntity>> {
         val fonte = if (kind != null) vodTop(kind, null, 200)
         else combine(vodTop(VodKind.MOVIE, null, 150), vodTop(VodKind.SERIES, null, 150)) { f, s -> f + s }
         return fonte.mapLatest { pool ->
             val ok = pool.filter { !it.poster.isNullOrBlank() && !ZarkPrefs.ADULTO.containsMatchIn(it.category) && !ZarkPrefs.ADULTO.containsMatchIn(it.title) }
             fun chave(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
-            val alta = runCatching {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    c.http.newCall(okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
-                        if (!r.isSuccessful) emptyList() else (kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonArray)
-                            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-                    }
-                }
-            }.getOrDefault(emptyList())
+            val alta = emAlta()
             val porTitulo = ok.associateBy { chave(it.title) }
             val primeiro = alta.mapNotNull { porTitulo[chave(it)] }
             val ano = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
@@ -1094,14 +1113,27 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         if (category == VOD_CONTINUE) l else ordenarVod(l, o)
     }
 
-    fun vodTop(kind: String, category: String?, n: Int): Flow<List<VodEntity>> = library {
+    // Base compartilhada da Início: uma leitura de filmes e uma de séries por mudança do catálogo, usada por todas
+    // as fileiras (banner, Em alta, Lançamentos, Recentes…). Antes cada fileira fazia a sua consulta ao Room.
+    // Para de ler 5 s depois que ninguém mais está olhando (sair da tela cancela a consulta).
+    private val baseRecentes = HashMap<String, Flow<List<VodEntity>>>()
+    private fun recentesCompartilhado(kind: String): Flow<List<VodEntity>> = synchronized(baseRecentes) {
+        baseRecentes.getOrPut(kind) {
+            library { repo.vod.allItems(kind, BASE_INICIO) }
+                .shareIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), replay = 1)
+        }
+    }
+
+    fun vodTop(kind: String, category: String?, n: Int): Flow<List<VodEntity>> = (
+        if (category == null && n * 3 <= BASE_INICIO) recentesCompartilhado(kind).map { it.take(n * 3) }
+        else library {
         when (category) {
             null -> repo.vod.allItems(kind, n * 3)
             VOD_CONTINUE -> repo.vod.continueWatching(kind)
             VOD_FAVORITOS -> repo.vod.byIds(ZarkPrefs.favoritos(getApplication()).toList()).filter { it.kind == kind }
             else -> repo.vod.categoryItems(kind, category, n * 3)
         }
-    }.map { list ->
+    }).map { list ->
         list.filter { e ->
             val ov = overrides.value[vodKey(kind, e.category)]
             ov?.hidden != true && (unlocked || ov?.locked != true)
@@ -1134,14 +1166,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun vodDestaquesWeb(): Flow<List<Pair<VodEntity, String>>> = combine(vodTop(VodKind.MOVIE, null, 60), vodTop(VodKind.SERIES, null, 60)) { f, s -> f to s }
         .mapLatest { (filmes, series) ->
-            val alta = runCatching {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    c.http.newCall(okhttp3.Request.Builder().url("http://tv.zarktvqx.cfd/api/em-alta").build()).execute().use { r ->
-                        if (!r.isSuccessful) emptyList() else (kotlinx.serialization.json.Json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonArray)
-                            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-                    }
-                }
-            }.getOrDefault(emptyList())
+            val alta = emAlta()
             fun chave(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
             val pool = filmes + series
             val achados = alta.mapNotNull { t -> pool.firstOrNull { chave(it.title) == chave(t) } }.filter { !it.poster.isNullOrBlank() }.distinctBy { it.id }.take(4)

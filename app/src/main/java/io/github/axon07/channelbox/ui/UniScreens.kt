@@ -1800,9 +1800,10 @@ private fun CapaCel(vm: TvViewModel, item: VodEntity, modifier: Modifier = Modif
     val novo = item.added > 0 && System.currentTimeMillis() / 1000 - item.added < 7 * 86400
     Column(modifier.clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(ElevadoCel)) {
-            // Capa desenhada por baixo: aparece enquanto a imagem carrega ou se ela falhar (nunca um quadro vazio).
-            CapaGerada(item.title, Modifier.fillMaxSize())
-            if (!item.poster.isNullOrBlank()) CapaLeve(item.poster, item.title, Modifier.fillMaxSize())
+            // Capa desenhada só quando não há imagem ou ela falhou (antes era desenhada por baixo de toda capa).
+            var falhou by remember(item.poster) { mutableStateOf(item.poster.isNullOrBlank()) }
+            if (falhou) CapaGerada(item.title, Modifier.fillMaxSize())
+            else CapaLeve(item.poster, item.title, Modifier.fillMaxSize()) { falhou = true }
             // Na capa só um selo (Novo / Episódio novo) e, se for favorito, um coração pequeno. Nota vai embaixo.
             if (novo) Text(if (item.kind == VodKind.SERIES) "EP. NOVO" else "NOVO", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(ZarkCores.Vermelho, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
@@ -2479,11 +2480,13 @@ private fun BuscaCel(vm: TvViewModel, soCanais: Boolean, onOpen: (VodEntity) -> 
 
 /** ZarkTV: capa decodificada pequena (cabe muitas no cache e abre rápido na TV box) e aparecendo suave. */
 @Composable
-internal fun CapaLeve(url: String?, titulo: String, modifier: Modifier) {
+internal fun CapaLeve(url: String?, titulo: String, modifier: Modifier, onErro: (() -> Unit)? = null) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     AsyncImage(
+        // Decodifica já no tamanho da capa (300x450): economiza memória em TV Box de 1–2 GB.
         remember(url) { coil.request.ImageRequest.Builder(ctx).data(url).size(300, 450).crossfade(180).build() },
         titulo, contentScale = ContentScale.Crop, modifier = modifier,
+        onError = onErro?.let { f -> { _: coil.compose.AsyncImagePainter.State.Error -> f() } },
     )
 }
 

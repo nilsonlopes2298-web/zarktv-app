@@ -198,8 +198,9 @@ private fun FocoTv(modifier: Modifier, onClick: () -> Unit, conteudo: @Composabl
 private fun CapaTv(v: VodEntity, progresso: Float?, modifier: Modifier, onClick: () -> Unit) {
     Column(Modifier.width(118.dp)) {
         FocoTv(modifier.fillMaxWidth().aspectRatio(2f / 3f), onClick) {
-            CapaGerada(v.title, Modifier.fillMaxSize())
-            if (!v.poster.isNullOrBlank()) AsyncImage(v.poster, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            var falhou by remember(v.poster) { mutableStateOf(v.poster.isNullOrBlank()) }
+            if (falhou) CapaGerada(v.title, Modifier.fillMaxSize())
+            else CapaLeve(v.poster, v.title, Modifier.fillMaxSize()) { falhou = true }
             if (progresso != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
                 Box(Modifier.fillMaxWidth(progresso).fillMaxHeight().background(ZarkCores.Vermelho))
             }

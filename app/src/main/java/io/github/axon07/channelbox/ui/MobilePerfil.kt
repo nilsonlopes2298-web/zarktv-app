@@ -180,8 +180,9 @@ fun PerfilCel(
                 items(historico, key = { it.id }) { h ->
                     Column(Modifier.width(96.dp).clickable { onAbrir(h) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(PCartao)) {
-                            CapaGerada(h.title, Modifier.fillMaxSize())
-                            if (!h.poster.isNullOrBlank()) AsyncImage(h.poster, h.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            var falhou by androidx.compose.runtime.remember(h.poster) { androidx.compose.runtime.mutableStateOf(h.poster.isNullOrBlank()) }
+                            if (falhou) CapaGerada(h.title, Modifier.fillMaxSize())
+                            else CapaLeve(h.poster, h.title, Modifier.fillMaxSize()) { falhou = true }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(h.title, color = PT2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
