@@ -38,7 +38,7 @@ class MultiServidorTest {
     private val cliente = XtreamClient(OkHttpClient())
     private fun login(s: MockWebServer) = XtreamClient.Login(s.url("/").toString().trimEnd('/'), "cliente", "s3nh@")
 
-    @Test fun mesmosIdsEmServidoresDiferentesNaoColidem() = runBlocking {
+    @Test fun mesmosIdsEmServidoresDiferentesNaoColidem() = runBlocking<Unit> {
         val a = servidor(mapOf("" to loginOk, "get_live_categories" to categorias, "get_live_streams" to canais("101" to "Esporte 1 HD")))
         val b = servidor(mapOf("" to loginOk, "get_live_categories" to categorias, "get_live_streams" to canais("101" to "Esporte 1 HD")))
         val ca = cliente.load(login(a)).channels.single()
@@ -48,36 +48,36 @@ class MultiServidorTest {
         assertTrue(ca.url.contains(a.hostName + ":" + a.port) && cb.url.contains(b.hostName + ":" + b.port))
     }
 
-    @Test fun servidorSomenteComCanaisESemGuia() = runBlocking {
+    @Test fun servidorSomenteComCanaisESemGuia() = runBlocking<Unit> {
         val s = servidor(mapOf("" to loginOk, "get_live_categories" to categorias, "get_live_streams" to canais("1" to "A", "2" to "B")))
         val p = cliente.load(login(s))
         assertEquals(2, p.channels.size)
         assertTrue("sem guia no servidor: o canal fica sem epgId, sem quebrar", p.channels.all { it.epgId == null })
     }
 
-    @Test fun categoriaDesconhecidaNaoQuebra() = runBlocking {
+    @Test fun categoriaDesconhecidaNaoQuebra() = runBlocking<Unit> {
         val s = servidor(mapOf("" to loginOk, "get_live_categories" to "[]", "get_live_streams" to canais("1" to "A")))
         assertEquals("Uncategorized", cliente.load(login(s)).channels.single().group)
     }
 
-    @Test fun contaVencidaOuSenhaErradaDizOMotivo() = runBlocking {
+    @Test fun contaVencidaOuSenhaErradaDizOMotivo() = runBlocking<Unit> {
         val vencida = servidor(mapOf("" to """{"user_info":{"auth":1,"status":"Expired"}}"""))
         try { cliente.load(login(vencida)); fail("devia recusar") } catch (e: XtreamClient.ContaRecusada) { assertTrue(e.message!!.contains("Expired")) }
         val errada = servidor(mapOf("" to """{"user_info":{"auth":0}}"""))
         try { cliente.load(login(errada)); fail("devia recusar") } catch (e: XtreamClient.ContaRecusada) { }
     }
 
-    @Test fun respostaInvalidaViraErroClaro() = runBlocking {
+    @Test fun respostaInvalidaViraErroClaro() = runBlocking<Unit> {
         val s = servidor(mapOf("" to "<html>manutenção</html>"))
         try { cliente.load(login(s)); fail("devia falhar") } catch (e: Exception) { assertFalse(e is XtreamClient.ContaRecusada) }
     }
 
-    @Test fun servidorForaDoAr() = runBlocking {
+    @Test fun servidorForaDoAr() = runBlocking<Unit> {
         val s = servidor(emptyMap()); val url = login(s); s.shutdown()
         try { cliente.load(url); fail("devia falhar") } catch (e: Exception) { assertFalse("fora do ar não é senha errada", e is XtreamClient.ContaRecusada) }
     }
 
-    @Test fun senhaNuncaApareceNaMensagemDeErro() = runBlocking {
+    @Test fun senhaNuncaApareceNaMensagemDeErro() = runBlocking<Unit> {
         val s = servidor(mapOf("" to """{"user_info":{"auth":0}}"""))
         try { cliente.load(login(s)) } catch (e: Exception) { assertFalse("a mensagem de erro não pode trazer a senha", e.message.orEmpty().contains("s3nh@")) }
     }
