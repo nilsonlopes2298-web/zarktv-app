@@ -76,8 +76,8 @@ stream_id) com tabela de tradução e migração testada em aparelho.
   favoritos (separados), histórico e progresso (separados por perfil). Ao entrar no Kids, o que estava tocando para
   se não for permitido (inclui PiP). A senha não pode ser removida dentro do Kids; "Esqueci a senha" pede o usuário
   e a senha da conta do fornecedor (quem tem esses dados é o responsável).
-- Pendente Kids: restauração de backup (o backup do app guarda configurações; conferir se inclui as preferências do
-  Kids) e a Início infantil com visual próprio.
+- Restaurar backup (troca configurações e a senha) fica bloqueado dentro do Kids.
+- Pendente Kids: Início infantil com visual próprio (hoje é a Início normal já filtrada pelo perfil).
 - TLS: nenhuma verificação desligada. Os fornecedores Xtream geralmente só oferecem HTTP — limitação deles.
 - Painel: rotas de homologação só GET/HEAD via Caddy de teste (não aplicado no Caddy real).
 

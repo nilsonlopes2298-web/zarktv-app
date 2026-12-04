@@ -2518,6 +2518,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restoreFrom(uri: android.net.Uri) = viewModelScope.launch {
+        // Restaurar um backup troca configurações e a senha dos pais: bloqueado dentro do perfil infantil.
+        if (io.github.axon07.channelbox.data.ZarkKids.ativo(getApplication())) { showToast("Saia do perfil infantil para restaurar um backup"); return@launch }
         runCatching { c.backup.restore(c.backup.readFrom(uri)) }
             .onSuccess { afterRestore() }
             .onFailure { showToast("Couldn't restore: ${it.message}") }
@@ -2525,6 +2527,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     /** No file picker on this box: restore the newest backup in the Download folder. */
     fun restoreLatest() = viewModelScope.launch {
+        // Restaurar um backup troca configurações e a senha dos pais: bloqueado dentro do perfil infantil.
+        if (io.github.axon07.channelbox.data.ZarkKids.ativo(getApplication())) { showToast("Saia do perfil infantil para restaurar um backup"); return@launch }
         val text = runCatching { c.backup.readLatestFromDownloads() }.getOrNull()
         if (text == null) {
             showToast("No backup found in the Download folder")
