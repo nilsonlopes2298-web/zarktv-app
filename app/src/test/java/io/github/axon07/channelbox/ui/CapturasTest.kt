@@ -38,6 +38,8 @@ abstract class CapturasBase(private val sufixo: String) {
     protected fun salvar(nome: String) {
         regra.waitForIdle()
         regra.mainClock.advanceTimeBy(1_500) // deixa as animações de entrada terminarem
+        // Dá tempo de as imagens locais (Coil) decodificarem antes de desenhar.
+        repeat(3) { Thread.sleep(250); regra.mainClock.advanceTimeBy(100); regra.waitForIdle() }
         // Desenha a janela inteira num bitmap (a captura padrão do Compose trava no Robolectric).
         var bmp: Bitmap? = null
         regra.runOnUiThread {
@@ -49,9 +51,11 @@ abstract class CapturasBase(private val sufixo: String) {
     }
 
     protected val agora = System.currentTimeMillis()
-    protected fun jogo(id: String, casa: String, fora: String, liga: String, ligaSlug: String, minutos: Long, estado: String, pc: String? = null, pf: String? = null, rel: String = "", codigo: String = "", canal: List<String> = emptyList(), relev: Int = 0) =
+    // Escudos de teste (arte própria) para alguns times; os outros ficam sem logo e usam o escudo gerado.
+    private val escudos = mapOf("Flamengo" to "e_aurora.png", "Palmeiras" to "e_serra.png", "Real Madrid" to "e_vale.png", "Barcelona" to "e_litoral.png")
+    protected fun jogo(id: String, casa: String, fora: String, liga: String, ligaSlug: String, minutos: Long, estado: String, pc: String? = null, pf: String? = null, rel: String = "", codigo: String = "", canal: List<String> = emptyList(), relev: Int = 0, penC: String? = null, penF: String? = null) =
         ZarkJogos.Jogo(id = id, ligaSlug = ligaSlug, liga = liga, ligaLogo = null, inicio = agora + minutos * 60_000, estado = estado, detalhe = "",
-            casa = ZarkJogos.Time(casa, null, pc), fora = ZarkJogos.Time(fora, null, pf), canais = emptyList(), codigo = codigo, relogio = rel, canaisPainel = canal, relevancia = relev)
+            casa = ZarkJogos.Time(casa, escudos[casa]?.let { imagemTeste(it) }, pc, penC), fora = ZarkJogos.Time(fora, escudos[fora]?.let { imagemTeste(it) }, pf, penF), canais = emptyList(), codigo = codigo, relogio = rel, canaisPainel = canal, relevancia = relev)
 
     /** Dia típico: ao vivo, intervalo, futuros (com e sem transmissão), encerrados (normal e pênaltis) e nomes longos. */
     protected val jogos = listOf(
@@ -60,7 +64,7 @@ abstract class CapturasBase(private val sufixo: String) {
         jogo("3", "Corinthians", "São Paulo", "Brasileirão Série A", "bra.1", -200, "post", "0", "2", codigo = "STATUS_FULL_TIME", relev = 40),
         jogo("4", "Wolverhampton Wanderers", "Brighton & Hove Albion", "Premier League", "eng.1", -50, "in", "0", "0", "", "STATUS_HALFTIME", relev = 120),
         jogo("5", "Manchester City", "Liverpool", "Premier League", "eng.1", 200, "pre", relev = 70),
-        jogo("6", "Real Madrid", "Barcelona", "LaLiga", "esp.1", -180, "post", "1", "1", codigo = "STATUS_FINAL_PEN", relev = 25),
+        jogo("6", "Real Madrid", "Barcelona", "LaLiga", "esp.1", -180, "post", "1", "1", codigo = "STATUS_FINAL_PEN", relev = 25, penC = "4", penF = "3"),
         jogo("7", "Boca Juniors", "River Plate", "Copa Libertadores", "conmebol.libertadores", 26 * 60, "pre", relev = 60),
     )
     protected val calendario = (0..8).map { i ->
@@ -228,3 +232,7 @@ class CapturasTest : CapturasBase("411x891")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h640dp-xhdpi")
 class CapturasPequenoTest : CapturasBase("360x640")
+
+/** Imagem da biblioteca local de teste (app/src/test/resources/imagens), como endereço file:// — sem internet. */
+internal fun imagemTeste(nome: String): String =
+    "file://" + java.io.File(CapturasBase::class.java.classLoader!!.getResource("imagens/$nome")!!.toURI()).absolutePath

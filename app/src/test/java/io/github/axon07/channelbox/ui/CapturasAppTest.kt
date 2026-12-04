@@ -24,6 +24,7 @@ abstract class CapturasAppBase(private val sufixo: String) {
     private fun salvar(nome: String) {
         regra.waitForIdle()
         regra.mainClock.advanceTimeBy(1_500)
+        repeat(4) { Thread.sleep(250); regra.mainClock.advanceTimeBy(100); regra.waitForIdle() }
         var bmp: Bitmap? = null
         regra.runOnUiThread {
             val v = regra.activity.window.decorView.rootView
@@ -36,7 +37,7 @@ abstract class CapturasAppBase(private val sufixo: String) {
     @Test fun a01_login() {
         val app = regra.activity.application as App
         // Banner do login: destaques guardados do catálogo (sem imagem no teste: aparece o fundo local).
-        DestaquesEntrada.salvar(app, listOf(SlideEntrada("Em alta", "Duna: Parte Dois", "2024 · Filme · Ficção científica · 2h46")))
+        DestaquesEntrada.salvar(app, listOf(SlideEntrada("Em alta", "Duna: Parte Dois", "2024 · Filme · Ficção científica · 2h46", imagemTeste("b_duna.jpg"))))
         val vm = TvViewModel(app)
         regra.setContent { ZarkLoginScreen(vm, RefreshState.Idle, {}, {}) }
         salvar("a01-login")
@@ -46,8 +47,11 @@ abstract class CapturasAppBase(private val sufixo: String) {
     private fun semear(app: App) {
         val agora = System.currentTimeMillis() / 1000
         fun v(id: String, kind: String, t: String, cat: String, ano: String, nota: String, diasAtras: Int) =
-            io.github.axon07.channelbox.data.VodEntity(id, "p1", kind, t, cat, "file:///sem-imagem/$id.jpg", if (kind == "series") null else "http://x/$id.mp4", null, null, 0, 0,
+            io.github.axon07.channelbox.data.VodEntity(id, "p1", kind, t, cat, capa(id), if (kind == "series") null else "http://x/$id.mp4", null, null, 0, 0,
                 agora - diasAtras * 86400L, 0, "Sinopse de teste.", nota, ano)
+        // Capas locais de teste; "f6" aponta para uma imagem que não existe (cenário de imagem indisponível).
+        val arq = mapOf("f1" to "p_duna", "f2" to "p_divertida", "f3" to "p_oppen", "f4" to "p_auto", "f5" to "p_ainda", "s1" to "p_tlou", "s2" to "p_round6", "s3" to "p_cdd", "s4" to "p_bear")
+        fun capa(id: String) = arq[id]?.let { imagemTeste("$it.jpg") } ?: "file:///nao-existe/$id.jpg"
         val m = io.github.axon07.channelbox.data.VodKind.MOVIE; val s = io.github.axon07.channelbox.data.VodKind.SERIES
         val itens = listOf(
             v("f1", m, "Duna: Parte Dois", "Filmes | Ficção", "2024", "8.6", 3), v("f2", m, "Divertida Mente 2", "Filmes | Animação", "2025", "7.9", 1),
@@ -108,11 +112,13 @@ abstract class CapturasAppBase(private val sufixo: String) {
     @Test fun a04_tv_ao_vivo() {
         val app = regra.activity.application as App
         val vm = TvViewModel(app)
-        val nomes = listOf("Globo SP FHD" to "Abertos", "SBT HD" to "Abertos", "Band HD" to "Abertos", "SporTV FHD" to "Esportes", "SporTV 2 HD" to "Esportes",
-            "ESPN 4K" to "Esportes", "Premiere Clubes FHD" to "Esportes", "HBO FHD" to "Filmes", "Telecine Action HD" to "Filmes", "Discovery Kids HD" to "Infantil",
-            "Cartoon Network HD" to "Infantil", "GloboNews HD" to "Notícias")
+        // Canais fictícios (logos da biblioteca de teste), com grupos e qualidades como os servidores mandam.
+        val nomes = listOf("Rede Aurora FHD" to "Abertos", "Canal Litoral HD" to "Abertos", "TV Serra HD" to "Abertos", "Esporte 1 FHD" to "Esportes", "Esporte 1 HD" to "Esportes",
+            "Arena Sports 4K" to "Esportes", "Clubes Plus FHD" to "Esportes", "Cine+ FHD" to "Filmes", "Cine Ação HD" to "Filmes", "Kids Mundo HD" to "Infantil",
+            "Desenhos Já HD" to "Infantil", "News 24 HD" to "Notícias")
         val canais = nomes.mapIndexed { i, (n, g) ->
-            io.github.axon07.channelbox.data.ChannelEntity(id = "c$i", number = i + 1, name = n, groupTitle = g, logoUrl = null, streamUrl = "http://x/$i.ts", epgId = "e$i")
+            io.github.axon07.channelbox.data.ChannelEntity(id = "c$i", number = i + 1, name = n, groupTitle = g,
+                logoUrl = listOf("c_news.png", null, null, "c_esporte.png", null, null, null, "c_cine.png", null, "c_kids.png", null, "c_news.png")[i]?.let { imagemTeste(it) }, streamUrl = "http://x/$i.ts", epgId = "e$i")
         }
         val agora = System.currentTimeMillis()
         val progs = listOf("Jornal Hoje", "Novela das Seis", "Futebol: Flamengo x Palmeiras", "Seleção SporTV", "Filme: Duna")
@@ -127,7 +133,9 @@ abstract class CapturasAppBase(private val sufixo: String) {
             androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(ZarkCores.Fundo)) {
                 CabecalhoCel(true, emptyList(), Aba.TV, {}, {})
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
-                    TvCelular(vm, canais, canais[3], setOf("c3", "c0"), guia, agora, {}, {}, {}, {}, listOf(ChannelFilter.All to "Todos"), ChannelFilter.All, {})
+                    TvCelular(vm, canais, canais[3], setOf("c3", "c0"), guia, agora, {}, {}, {}, {},
+                        listOf(ChannelFilter.All to "Todos", ChannelFilter.Group("Abertos") to "Abertos", ChannelFilter.Group("Esportes") to "Esportes", ChannelFilter.Group("Filmes") to "Filmes", ChannelFilter.Group("Infantil") to "Infantil", ChannelFilter.Group("Notícias") to "Notícias"),
+                        ChannelFilter.All, {})
                 }
                 BarraCelular(1, {}, {}, {})
             }

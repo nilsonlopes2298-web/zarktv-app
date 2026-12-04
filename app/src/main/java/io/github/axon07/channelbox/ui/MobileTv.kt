@@ -162,44 +162,33 @@ fun AbaTvCelular(
             }
         }
 
-        // ---- Canais | Favoritos ----
+        // ---- Categorias na horizontal (Favoritos primeiro): a lista de canais fica com a largura toda ----
         val favoritos = currentGroup == ChannelFilter.Favorites
-        Row(Modifier.fillMaxWidth().background(Color(0xFF19191B)).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Canais", color = if (!favoritos) vermelho else Color(0xFFA1A1A6), fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).clickable { if (favoritos) onGroup(groups.firstOrNull { it.first != ChannelFilter.Favorites }?.first ?: ChannelFilter.All) },
-            )
-            Box(Modifier.width(1.dp).height(18.dp).background(Color(0x14EDEDED)))
-            Text(
-                "Favoritos", color = if (favoritos) vermelho else Color(0xFFA1A1A6), fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).clickable { onGroup(ChannelFilter.Favorites) },
-            )
+        val grupos = listOf(ChannelFilter.Favorites to "★ Favoritos") + groups.filter { it.first != ChannelFilter.Favorites }
+        val estadoGrupos = rememberLazyListState()
+        LaunchedEffect(currentGroup) { grupos.indexOfFirst { it.first == currentGroup }.takeIf { it > 0 }?.let { runCatching { estadoGrupos.animateScrollToItem((it - 1).coerceAtLeast(0)) } } }
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.fillMaxWidth().background(ZarkCores.Fundo), state = estadoGrupos,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            items(grupos.size, key = { grupos[it].second }) { i ->
+                val (f, nome) = grupos[i]
+                val sel = f == currentGroup
+                Text(
+                    nome.trim(), color = Color.White, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                    modifier = Modifier.height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp))
+                        .background(if (sel) vermelho else ZarkCores.Superficie).clickable { onGroup(f) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
         }
 
-        // ---- Grupos | Canais ----
+        // ---- Canais ----
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            val grupos = groups.filter { it.first != ChannelFilter.Favorites }
-            LazyColumn(Modifier.width(118.dp).fillMaxHeight().background(Color(0xFF0F0F10))) {
-                items(grupos, key = { it.second }) { (f, nome) ->
-                    val sel = f == currentGroup
-                    Row(
-                        Modifier.fillMaxWidth().height(64.dp).background(if (sel) Color(0xFF2A2A2E) else Color.Transparent).clickable { onGroup(f) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.width(3.dp).fillMaxHeight().background(if (sel) vermelho else Color.Transparent))
-                        Text(
-                            nome.trim(), color = if (sel) Color.White else Color(0xFFA1A1A6), fontSize = 14.sp,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp),
-                        )
-                    }
-                }
-            }
             val estado = rememberLazyListState()
             LaunchedEffect(currentGroup) { runCatching { estado.scrollToItem(0) } }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF141415)), state = estado) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().background(ZarkCores.Fundo), state = estado) {
                 if (channels.isEmpty()) item {
                     Text(
                         if (favoritos) "Nenhum favorito ainda. Toque na ☆ do vídeo para favoritar." else "Nenhum canal neste grupo.",

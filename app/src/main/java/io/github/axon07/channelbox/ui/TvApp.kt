@@ -2567,7 +2567,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 // ZarkTV Mobile: no Perfil a barra Início · TV · Perfil continua embaixo (igual ao Web Play).
                 if (mode == Mode.PROFILE && io.github.axon07.channelbox.system.Aparelho.soCelular) Box(Modifier.fillMaxSize()) {
                     Box(Modifier.align(Alignment.BottomCenter)) {
-                        BarraCelular(2, onInicio = { homeTab = Aba.DESTAQUES; mode = Mode.HOME }, onTv = { homeTab = Aba.TV; mode = Mode.HOME }, onPerfil = {})
+                        BarraCelular(2, onInicio = { homeTab = Aba.DESTAQUES; mode = Mode.HOME }, onTv = { homeTab = Aba.TV; mode = Mode.HOME }, onPerfil = {}, onJogos = { homeTab = Aba.JOGOS; mode = Mode.HOME })
                     }
                 }
                 if (indiqueAberto) {

@@ -93,38 +93,21 @@ fun LigaSimbolo(url: String?, nome: String, tamanho: Int = 18) {
  * Fundo de estádio desenhado (vetor, sem imagem baixada): arquibancada escura, gramado em perspectiva,
  * linhas do campo e refletores discretos. Leve para aparelhos antigos e sem direitos de terceiros.
  */
+/**
+ * Fundo de estádio: imagem local do próprio app (gerada por nós, ~3 KB em WebP, sem direitos de terceiros e sem
+ * internet), com vinheta e véu escuro embaixo para o texto ler bem. Leve para TV Box e celular antigo.
+ */
 @Composable
 fun FundoEstadio(modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        // Céu noturno e arquibancada escura.
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF05070C), Color(0xFF0E1320), Color(0xFF0A0D14))))
-        for (i in 0 until 6) {
-            val y = h * (0.14f + i * 0.055f)
-            drawRect(Color.White.copy(alpha = 0.018f + i * 0.005f), topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(w, h * 0.03f))
+    Box(modifier) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(io.github.axon07.channelbox.R.drawable.estadio_noite), null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
+        )
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width; val h = size.height
+            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x99000000)), center = Offset(w / 2, h * 0.45f), radius = w * 0.75f))
+            drawRect(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0xE608090B)), startY = 0f, endY = h))
         }
-        // Cones de luz dos refletores (dos cantos para o gramado).
-        for ((x0, x1) in listOf(0.02f to 0.42f, 0.98f to 0.58f)) {
-            val cone = Path().apply { moveTo(w * x0, 0f); lineTo(w * (x1 - 0.16f), h); lineTo(w * (x1 + 0.16f), h); close() }
-            drawPath(cone, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.015f)), startY = 0f, endY = h))
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), center = Offset(w * x0, 0f), radius = w * 0.10f), radius = w * 0.10f, center = Offset(w * x0, 0f))
-        }
-        // Gramado em perspectiva com faixas de corte.
-        val topo = h * 0.50f
-        val campo = Path().apply { moveTo(w * 0.16f, topo); lineTo(w * 0.84f, topo); lineTo(w * 1.18f, h); lineTo(-w * 0.18f, h); close() }
-        drawPath(campo, Brush.verticalGradient(listOf(Color(0xFF123A1F), Color(0xFF1A4D29)), startY = topo, endY = h))
-        clipPath(campo) {
-            for (i in 0 until 6) {
-                val y0 = topo + (h - topo) * (i / 6f); val y1 = topo + (h - topo) * ((i + 0.5f) / 6f)
-                drawRect(Color.Black.copy(alpha = 0.10f), topLeft = Offset(-w, y0), size = androidx.compose.ui.geometry.Size(w * 3, y1 - y0))
-            }
-        }
-        val linha = Color.White.copy(alpha = 0.14f)
-        drawPath(campo, linha, style = Stroke(width = 2f))
-        drawLine(linha, Offset(w * 0.5f, topo), Offset(w * 0.5f, h), strokeWidth = 2f)
-        drawOval(linha, topLeft = Offset(w * 0.40f, h * 0.66f), size = androidx.compose.ui.geometry.Size(w * 0.20f, h * 0.12f), style = Stroke(width = 2f))
-        // Vinheta e véu embaixo para o texto ler bem.
-        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x99000000)), center = Offset(w / 2, h * 0.45f), radius = w * 0.75f))
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE608090B)), startY = h * 0.40f, endY = h))
     }
 }

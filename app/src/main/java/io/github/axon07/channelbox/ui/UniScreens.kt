@@ -1664,9 +1664,15 @@ private val LinhaCel = Color(0x14EDEDED)
 
 /** Barra de baixo do celular (também usada por cima do Perfil). */
 @Composable
-fun BarraCelular(ativo: Int, onInicio: () -> Unit, onTv: () -> Unit, onPerfil: () -> Unit) {
+/**
+ * Barra inferior: Início · Jogos · TV · Perfil (índices 0 Início, 1 TV, 2 Perfil, 3 Jogos).
+ * Jogos ganhou atalho fixo (é o que mais traz o cliente de volta); "Minha lista" fica como fileira na Início e
+ * atalho no Perfil — cinco itens deixariam os rótulos apertados em telas de 360 dp e duplicariam a Início.
+ */
+fun BarraCelular(ativo: Int, onInicio: () -> Unit, onTv: () -> Unit, onPerfil: () -> Unit, onJogos: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().background(FundoCel).padding(top = 6.dp, bottom = 8.dp)) {
         ItemBarraCel("Início", AppIcons.Home, ativo == 0, Modifier.weight(1f), onInicio)
+        ItemBarraCel("Jogos", AppIcons.Trofeu, ativo == 3, Modifier.weight(1f), onJogos)
         ItemBarraCel("TV", AppIcons.Tv, ativo == 1, Modifier.weight(1f), onTv)
         ItemBarraCel("Perfil", AppIcons.User, ativo == 2, Modifier.weight(1f), onPerfil)
     }
@@ -1769,7 +1775,7 @@ private fun ShellCelular(
                 )
             }
         }
-        BarraCelular(if (naTv) 1 else 0, onInicio = { onTab(Aba.DESTAQUES) }, onTv = { onTab(Aba.TV) }, onPerfil = onProfile)
+        BarraCelular(if (naTv) 1 else if (tab == Aba.JOGOS) 3 else 0, onInicio = { onTab(Aba.DESTAQUES) }, onTv = { onTab(Aba.TV) }, onPerfil = onProfile, onJogos = { onTab(Aba.JOGOS) })
     }
 }
 
@@ -1796,22 +1802,15 @@ private fun CapaCel(vm: TvViewModel, item: VodEntity, modifier: Modifier = Modif
             // Capa desenhada por baixo: aparece enquanto a imagem carrega ou se ela falhar (nunca um quadro vazio).
             CapaGerada(item.title, Modifier.fillMaxSize())
             if (!item.poster.isNullOrBlank()) CapaLeve(item.poster, item.title, Modifier.fillMaxSize())
-            Column(Modifier.align(Alignment.TopStart).padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (novo) Text(if (item.kind == VodKind.SERIES) "Episódio novo" else "Novo", color = Texto1, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.background(Color(0xE60F0F10), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
-                item.rating?.toDoubleOrNull()?.takeIf { it > 0 }?.let { nota ->
-                    Text("★ " + String.format(java.util.Locale.US, "%.1f", nota), color = Texto1, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.background(Color(0xE60F0F10), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
-                }
-            }
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Color(0xAA000000)).clickable { fav = vm.zarkFavoritar(item) },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (fav) "♥" else "♡", color = if (fav) VermelhoCel else Color.White, fontSize = 13.sp) }
+            // Na capa só um selo (Novo / Episódio novo) e, se for favorito, um coração pequeno. Nota vai embaixo.
+            if (novo) Text(if (item.kind == VodKind.SERIES) "EP. NOVO" else "NOVO", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(ZarkCores.Vermelho, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
+            if (fav) Text("♥", color = ZarkCores.Vermelho, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(item.title, color = Texto1, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Text(item.title, color = Texto1, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp, modifier = Modifier.heightIn(min = 32.dp))
+        val info = listOfNotNull(item.year?.takeIf { it.length == 4 }, item.rating?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }).joinToString(" · ")
+        if (info.isNotEmpty()) Text(info, color = Texto3, fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -2307,7 +2306,34 @@ private fun CatalogoCel(
                 }
             }
         }
-        val lista = itens
+        // Ordem e filtros só com o que o servidor informa de verdade: data de entrada, ano e nota.
+        // (Gênero, idioma e qualidade não vêm na lista do servidor; não são inventados aqui.)
+        var ordem by remember { mutableStateOf(0) } // 0 recentes, 1 nota, 2 ano
+        var soAno by remember(atual) { mutableStateOf<Int?>(null) }
+        val anos = remember(itens) { itens.orEmpty().mapNotNull { it.year?.toIntOrNull() }.filter { it in 1900..2100 }.distinct().sortedDescending().take(8) }
+        val temNota = remember(itens) { itens.orEmpty().count { (it.rating?.replace(',', '.')?.toDoubleOrNull() ?: 0.0) > 0 } >= 3 }
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val opcoes = buildList { add("Recentes" to 0); if (temNota) add("Mais bem avaliados" to 1); if (anos.isNotEmpty()) add("Ano" to 2) }
+            items(opcoes.size) { i ->
+                val (nome, v) = opcoes[i]
+                Text(nome, color = if (ordem == v) Color.White else Texto2, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (ordem == v) Color.White else ZarkCores.Borda, RoundedCornerShape(14.dp))
+                        .tap(onClick = { ordem = v; if (v != 2) soAno = null }).padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+            if (ordem == 2) items(anos.size) { i ->
+                val a = anos[i]
+                Text("$a", color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(if (soAno == a) VermelhoCel else ZarkCores.Superficie).tap(onClick = { soAno = if (soAno == a) null else a }).padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+        }
+        fun nota(v: VodEntity) = v.rating?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        val lista = itens?.let { l ->
+            val f = if (soAno != null) l.filter { it.year?.toIntOrNull() == soAno } else l
+            when (ordem) { 1 -> f.sortedByDescending(::nota); 2 -> f.sortedByDescending { it.year?.toIntOrNull() ?: 0 }; else -> f }
+        }
         when {
             lista == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Carregando…", color = Texto3, fontSize = 14.sp) }
             lista.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Nada encontrado.", color = Texto3, fontSize = 14.sp) }
