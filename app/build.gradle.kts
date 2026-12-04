@@ -124,6 +124,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Capturas de tela automáticas (Robolectric desenha as telas Compose sem emulador).
+        unitTests.isIncludeAndroidResources = true
     }
 
     lint {
@@ -194,4 +196,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kxml2)
     testImplementation(libs.okhttp.mockwebserver)
+    // Capturas de tela automáticas no GitHub (sem emulador): Robolectric + teste de UI do Compose.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -46,15 +46,15 @@ import io.github.axon07.channelbox.data.ZarkEsportes
 import io.github.axon07.channelbox.data.ZarkJogos
 import kotlinx.coroutines.delay
 
-// Cores da Central de Esportes (identidade ZarkTV: preto profundo, vermelho, cinza escuro, branco).
-private val CPreto = Color(0xFF0B0B0C)
-private val CSuperficie = Color(0xFF17171A)
-private val CSuperficie2 = Color(0xFF222226)
-private val CBorda = Color(0x1FFFFFFF)
-private val CVermelho = Color(0xFFE50914)
-private val CTexto = Color(0xFFF2F2F2)
-private val CTexto2 = Color(0xFFA8A8AE)
-private val CVerde = Color(0xFF2ECC71)
+// Cores do Design System ZarkTV (ZarkDS.kt).
+private val CPreto = ZarkCores.Fundo
+private val CSuperficie = ZarkCores.Superficie
+private val CSuperficie2 = ZarkCores.Superficie2
+private val CBorda = ZarkCores.Borda
+private val CVermelho = ZarkCores.Vermelho
+private val CTexto = ZarkCores.Texto
+private val CTexto2 = ZarkCores.Texto2
+private val CVerde = ZarkCores.Sucesso
 
 private enum class Filtro(val rotulo: String, val icone: androidx.compose.ui.graphics.vector.ImageVector) { HOJE("Hoje", AppIcons.Calendario), AMANHA("Amanhã", AppIcons.Calendario), AOVIVO("Ao vivo", AppIcons.AoVivo), FAVORITOS("Favoritos", AppIcons.Estrela), LIGAS("Ligas", AppIcons.Trofeu) }
 
@@ -72,11 +72,7 @@ internal fun CentralJogosCel(
     onAbrir: (ZarkJogos.Jogo) -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var filtro by remember { mutableStateOf(Filtro.HOJE) }
     var dia by remember { mutableStateOf<String?>(null) } // null = hoje
-    var liga by remember { mutableStateOf<String?>(null) }
-    var busca by remember { mutableStateOf("") }
-    var buscando by remember { mutableStateOf(false) }
     var jogos by remember { mutableStateOf<List<ZarkJogos.Jogo>?>(null) }
     var fonte by remember { mutableStateOf("ok") }
     var recebida by remember { mutableLongStateOf(0L) }
@@ -92,6 +88,35 @@ internal fun CentralJogosCel(
             delay(30_000)
         }
     }
+    CentralJogosConteudo(
+        jogos = jogos, fonte = fonte, recebida = recebida, calendario = calendario, dia = dia, onDia = { dia = it },
+        lembrados = lembrados, favoritos = favoritos, temCanal = temCanal, onAbrir = onAbrir,
+        onLembrar = { j ->
+            io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
+            lembrados = io.github.axon07.channelbox.data.ZarkLembretes.lista(ctx).map { it.id }.toSet()
+        },
+    )
+}
+
+/** Parte visual da Central de Esportes (sem carregar nada): usada pelo app e pelas capturas de tela automáticas. */
+@Composable
+internal fun CentralJogosConteudo(
+    jogos: List<ZarkJogos.Jogo>?,
+    fonte: String,
+    recebida: Long,
+    calendario: List<Triple<String, Int, Int>>,
+    dia: String?,
+    onDia: (String?) -> Unit,
+    lembrados: Set<String>,
+    favoritos: Set<String>,
+    temCanal: (ZarkJogos.Jogo) -> Boolean,
+    onAbrir: (ZarkJogos.Jogo) -> Unit,
+    onLembrar: (ZarkJogos.Jogo) -> Unit,
+) {
+    var filtro by remember { mutableStateOf(if (dia == null) Filtro.HOJE else Filtro.AMANHA) }
+    var liga by remember { mutableStateOf<String?>(null) }
+    var busca by remember { mutableStateOf("") }
+    var buscando by remember { mutableStateOf(false) }
 
     val todos = jogos
     val lista = todos.orEmpty()
@@ -134,8 +159,8 @@ internal fun CentralJogosCel(
                             .clickable {
                                 filtro = f
                                 when (f) {
-                                    Filtro.HOJE -> dia = null
-                                    Filtro.AMANHA -> dia = calendario.getOrNull(2)?.first ?: amanhaLocal()
+                                    Filtro.HOJE -> onDia(null)
+                                    Filtro.AMANHA -> onDia(calendario.getOrNull(2)?.first ?: amanhaLocal())
                                     else -> Unit
                                 }
                                 if (f != Filtro.LIGAS) liga = null
@@ -163,7 +188,11 @@ internal fun CentralJogosCel(
                     Column(
                         Modifier.width(54.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) CSuperficie2 else Color.Transparent)
                             .border(1.dp, if (sel) CVermelho else CBorda, RoundedCornerShape(10.dp))
-                            .clickable { dia = if (data == calendario.getOrNull(1)?.first) null else data; filtro = if (dia == null) Filtro.HOJE else Filtro.AMANHA.takeIf { data == calendario.getOrNull(2)?.first } ?: filtro }
+                            .clickable {
+                                val novo = if (data == calendario.getOrNull(1)?.first) null else data
+                                onDia(novo)
+                                filtro = if (novo == null) Filtro.HOJE else if (data == calendario.getOrNull(2)?.first) Filtro.AMANHA else filtro
+                            }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -214,10 +243,7 @@ internal fun CentralJogosCel(
                     }
                     items(doLiga, key = { it.id }) { j ->
                         CartaoCentral(j, temCanal(j), j.id in lembrados,
-                            onLembrar = {
-                                io.github.axon07.channelbox.data.ZarkLembretes.alternar(ctx, j.id, j.inicio, "${j.casa.nome} x ${j.fora.nome}")
-                                lembrados = io.github.axon07.channelbox.data.ZarkLembretes.lista(ctx).map { it.id }.toSet()
-                            },
+                            onLembrar = { onLembrar(j) },
                             onAbrir = { onAbrir(j) })
                     }
                 }
