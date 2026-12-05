@@ -50,11 +50,21 @@ object ZarkJogos {
         // com cache e pedido condicional. Nunca volta a consultar a ESPN direto quando o motor está ligado.
         if (ZarkEsportes.ativo()) {
             val l = ZarkEsportes.jogos(http)
-            ultimaFonte = l.fonte
-            ultimaRecebidaEm = l.recebidaEm
-            return@withContext l.jogos
+            // Central fora do ar e sem nada guardado: em vez de tela vazia, usa a fonte direta (o jeito do app
+            // oficial). Com dados guardados, mostra os guardados com o aviso de desatualizado.
+            if (!(l.fonte == "offline" && l.jogos.isEmpty())) {
+                ultimaFonte = l.fonte
+                ultimaRecebidaEm = l.recebidaEm
+                return@withContext l.jogos
+            }
+            return@withContext direto(http).also { ultimaFonte = "direto"; ultimaRecebidaEm = System.currentTimeMillis() }
         }
         ultimaFonte = "ok"
+        direto(http)
+    }
+
+    /** Fonte direta (sem a central do painel): a mesma lógica do app oficial. */
+    suspend fun direto(http: OkHttpClient): List<Jogo> = withContext(Dispatchers.IO) {
         val rapido = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
         coroutineScope {
             LIGAS.map { lg ->
@@ -127,7 +137,8 @@ object ZarkJogoDetalhes {
     )
 
     suspend fun buscar(http: OkHttpClient, jogo: ZarkJogos.Jogo): Detalhes? = withContext(Dispatchers.IO) {
-        if (ZarkEsportes.ativo()) return@withContext ZarkEsportes.detalhes(http, jogo.id, jogo.estado == "in").second
+        // Central primeiro; se ela não responder, a fonte direta (como no app oficial).
+        if (ZarkEsportes.ativo()) runCatching { ZarkEsportes.detalhes(http, jogo.id, jogo.estado == "in").second }.getOrNull()?.let { return@withContext it }
         if (jogo.id.isBlank() || jogo.ligaSlug.isBlank()) return@withContext null
         val txt = runCatching {
             http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build().newCall(

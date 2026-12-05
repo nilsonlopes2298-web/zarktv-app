@@ -73,7 +73,13 @@ internal fun CentralJogosCel(
     LaunchedEffect(dia) {
         while (true) {
             val l = runCatching { ZarkEsportes.jogos(vm.zarkHttp, dia) }.getOrNull()
-            if (l != null) { jogos = l.jogos; fonte = l.fonte; recebida = l.recebidaEm }
+            if (l != null && l.fonte == "offline" && l.jogos.isEmpty()) {
+                // Central fora do ar e nada guardado: fonte direta (jeito do app oficial), filtrada pelo dia escolhido.
+                val d = runCatching { io.github.axon07.channelbox.data.ZarkJogos.direto(vm.zarkHttp) }.getOrDefault(emptyList())
+                val alvo = dia ?: java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                jogos = d.filter { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it.inicio)) == alvo }
+                fonte = "direto"; recebida = System.currentTimeMillis()
+            } else if (l != null) { jogos = l.jogos; fonte = l.fonte; recebida = l.recebidaEm }
             delay(30_000)
         }
     }
@@ -201,6 +207,7 @@ internal fun CentralJogosConteudo(
                 when (fonte) {
                     "offline" -> "Sem conexão com a central." + (horaRecebida?.let { " Última atualização às $it: placares e minutos podem estar desatualizados." } ?: "")
                     "sem-dados" -> "Os jogos ainda não chegaram da fonte. Tente em instantes."
+                    "direto" -> "Central de jogos indisponível agora: mostrando os jogos direto da fonte."
                     else -> "A fonte dos placares está instável: alguns podem estar atrasados."
                 },
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth(),

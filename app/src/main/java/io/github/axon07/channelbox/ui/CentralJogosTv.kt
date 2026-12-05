@@ -90,6 +90,7 @@ internal fun CentralJogosTvConteudo(
                 when (fonte) {
                     "offline" -> "Sem conexão com a central." + (horaRecebida?.let { " Dados de $it: placares e minutos podem estar desatualizados." } ?: "")
                     "sem-dados" -> "Os jogos ainda não chegaram da fonte."
+                    "direto" -> "Central de jogos indisponível agora: mostrando os jogos direto da fonte."
                     else -> "A fonte dos placares está instável: alguns podem estar atrasados."
                 },
                 Modifier.padding(top = 10.dp).fillMaxWidth(),
