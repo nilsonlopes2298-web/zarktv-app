@@ -1,0 +1,81 @@
+Capturas da homologação — ramo homolog-esportes
+
+Pasta | commit | data
+2026-12-05_1549_d8dbb90 | d8dbb90 | 2026-12-05
+2026-12-05_1541_1178d27 | 1178d27 | 2026-12-05
+2026-12-05_1509_e9d1172 | e9d1172 | 2026-12-05
+2026-12-05_1423_718ffa4 | 718ffa4 | 2026-12-05
+2026-12-05_1422_f30e685 | f30e685 | 2026-12-05
+2026-12-05_1419_097aced | 097aced | 2026-12-05
+2026-12-05_1249_4fb1d92 | 4fb1d92 | 2026-12-05
+2026-12-05_0328_1d92367 | 1d92367 | 2026-12-05
+2026-12-05_0248_82a1348 | 82a1348 | 2026-12-05
+2026-12-05_0247_364b5de | 364b5de | 2026-12-05
+
+Arquivos da última (2026-12-05_1549_d8dbb90): <número>-<tela>-<cenário>-<aparelho ou resolução>.png
+01-central-completa-360x640.png
+01-central-completa-411x891.png
+01-central-completa-tv960x540.png
+02-central-sem-conexao-360x640.png
+02-central-sem-conexao-411x891.png
+02-central-sem-conexao-tv960x540.png
+03-central-fonte-instavel-futuro-360x640.png
+03-central-fonte-instavel-futuro-411x891.png
+03-central-fonte-instavel-futuro-tv960x540.png
+04-central-sem-jogos-360x640.png
+04-central-sem-jogos-411x891.png
+04-central-sem-jogos-tv960x540.png
+05-componentes-esportivos-360x640.png
+05-componentes-esportivos-411x891.png
+05-componentes-esportivos-tv960x540.png
+06-design-system-360x640.png
+06-design-system-411x891.png
+06-design-system-tv960x540.png
+07-entrada-sucesso-360x640.png
+07-entrada-sucesso-411x891.png
+07-entrada-sucesso-tv960x540.png
+08-partida-antes-360x640.png
+08-partida-antes-411x891.png
+08-partida-antes-tv960x540.png
+09-partida-durante-sem-canal-360x640.png
+09-partida-durante-sem-canal-411x891.png
+09-partida-durante-sem-canal-tv960x540.png
+10-partida-depois-360x640.png
+10-partida-depois-411x891.png
+10-partida-depois-tv960x540.png
+11-abertura-1-feixe-360x640.png
+11-abertura-1-feixe-411x891.png
+11-abertura-1-feixe-tv960x540.png
+12-abertura-2-contorno-360x640.png
+12-abertura-2-contorno-411x891.png
+12-abertura-2-contorno-tv960x540.png
+13-abertura-3-reflexo-360x640.png
+13-abertura-3-reflexo-411x891.png
+13-abertura-3-reflexo-tv960x540.png
+14-abertura-4-marca-360x640.png
+14-abertura-4-marca-411x891.png
+14-abertura-4-marca-tv960x540.png
+15-carregando-canais-360x640.png
+15-carregando-canais-411x891.png
+15-carregando-canais-tv960x540.png
+16-carregando-filmes-360x640.png
+16-carregando-filmes-411x891.png
+16-carregando-filmes-tv960x540.png
+a01-login-411x891.png
+a01-login-pagina-inteira.png
+a01-login-tv960x540.png
+a02-home-411x891.png
+a02-home-pagina-inteira.png
+a02-home-tv960x540.png
+a03-perfil-411x891.png
+a03-perfil-pagina-inteira.png
+a03-perfil-tv960x540.png
+a04-tv-ao-vivo-411x891.png
+a04-tv-ao-vivo-pagina-inteira.png
+a04-tv-ao-vivo-tv960x540.png
+a05-inicio-tv-tv960x540.png
+t01-central-tv-tv960x540.png
+t02-central-tv-sem-conexao-tv960x540.png
+t03-partida-tv-antes-tv960x540.png
+t04-partida-tv-durante-sem-canal-tv960x540.png
+t05-partida-tv-depois-tv960x540.png
