@@ -2229,6 +2229,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                     vm.zarkConferir()
                     vm.zarkConferirNovidades()
                 }
+                var favCel by remember { mutableStateOf(false) }
                 val conta by vm.zarkConta.collectAsStateWithLifecycle()
                 val pl = settings.playlists.firstOrNull { it.enabled } ?: settings.playlists.firstOrNull()
                 val ctx = LocalContext.current
@@ -2547,12 +2548,15 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                         mode = Mode.HOME
                     },
                     onFavoritosVod = {
+                        // Celular: lista própria (filmes e séries) em grade, no tamanho do celular.
+                        if (io.github.axon07.channelbox.system.Aparelho.soCelular) favCel = true else {
                         vodBrowser.open(VodKind.MOVIE)
                         vodBrowser.category = VOD_FAVORITOS
                         vodDeInicio = false
                         vodDaBusca = false
                         vodBrowser.voltarInicio = null
                         mode = Mode.VOD
+                        }
                     },
                     onAbrir = { item ->
                         vodBrowser.open(item.kind)
@@ -2568,6 +2572,18 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                 if (mode == Mode.PROFILE && io.github.axon07.channelbox.system.Aparelho.soCelular) Box(Modifier.fillMaxSize()) {
                     Box(Modifier.align(Alignment.BottomCenter)) {
                         BarraCelular(2, onInicio = { homeTab = Aba.DESTAQUES; mode = Mode.HOME }, onTv = { homeTab = Aba.TV; mode = Mode.HOME }, onPerfil = {}, onJogos = { homeTab = Aba.JOGOS; mode = Mode.HOME })
+                    }
+                }
+                if (favCel && mode == Mode.PROFILE) {
+                    androidx.activity.compose.BackHandler { favCel = false }
+                    FavoritosCel(vm, onVoltar = { favCel = false }) { item ->
+                        favCel = false
+                        vodBrowser.open(item.kind)
+                        vodDeInicio = false
+                        vodDaBusca = false
+                        vodBrowser.voltarInicio = null
+                        if (item.kind == VodKind.SERIES) vodBrowser.openShow(item) else vodBrowser.movie = item
+                        mode = Mode.VOD
                     }
                 }
                 if (indiqueAberto) {

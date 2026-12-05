@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -2604,5 +2606,44 @@ internal fun CabecalhoCel(naTv: Boolean, subAbas: List<Pair<String, Int>>, tab: 
             }
         }
     }
+    }
+}
+
+
+/** Celular: "Favoritos" do Perfil — filmes e séries marcados, em grade de 3 capas no tamanho do celular. */
+@Composable
+internal fun FavoritosCel(vm: TvViewModel, onVoltar: () -> Unit, onAbrir: (VodEntity) -> Unit) {
+    val filmes by remember { vm.vodTop(VodKind.MOVIE, VOD_FAVORITOS, 200) }.collectAsState(initial = null)
+    val series by remember { vm.vodTop(VodKind.SERIES, VOD_FAVORITOS, 200) }.collectAsState(initial = null)
+    val todos = (series.orEmpty() + filmes.orEmpty())
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onVoltar), contentAlignment = Alignment.Center) {
+                Text("‹", color = Color.White, fontSize = 30.sp)
+            }
+            Text("Meus favoritos", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (todos.isNotEmpty()) Text("${todos.size}", color = Color(0xFF8E8E93), fontSize = 14.sp, modifier = Modifier.padding(end = 12.dp))
+        }
+        when {
+            filmes == null || series == null -> Unit
+            todos.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Sua lista está vazia", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Text("Toque na estrela de um filme ou série para guardar aqui.", color = Color(0xFF8E8E93), fontSize = 14.sp, textAlign = TextAlign.Center)
+            }
+            else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(todos.size, key = { todos[it].id }) { i ->
+                    val item = todos[i]
+                    CapaCel(vm, item, Modifier.fillMaxWidth()) { onAbrir(item) }
+                }
+            }
+        }
     }
 }
