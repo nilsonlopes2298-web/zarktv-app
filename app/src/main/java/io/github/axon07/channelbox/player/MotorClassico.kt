@@ -192,7 +192,7 @@ class MotorClassico(
             }
             val prox = hostsRestantes?.removeFirstOrNull()
             if (prox != null && host != null) {
-                android.util.Log.w("ZarkClassico", "servidor recusou ($codigo) – tentando outro endereço (${hostsRestantes?.size} restantes)")
+                android.util.Log.w("ZarkClassico", "servidor recusou ($codigo) em $host – tentando $prox (${hostsRestantes?.size} restantes)")
                 abrir(url.replaceFirst(host, prox.trimEnd('/')))
                 return
             }

@@ -225,19 +225,34 @@ object ZarkConfig {
         for (rodada in listOf(listOf<String?>(null), IDENTIDADES.drop(1))) {
             val r = kotlinx.coroutines.coroutineScope {
                 val tentativas = dnsLista.flatMap { d -> rodada.map { ua -> d to ua } }
-                val canal = kotlinx.coroutines.channels.Channel<Login?>(tentativas.size.coerceAtLeast(1))
-                val jobs = tentativas.map { (d, ua) -> launch { canal.send(runCatching { tentarLogin(http, d, user, pass, ua) }.getOrNull()) } }
-                var achou: Login? = null
+                val canal = kotlinx.coroutines.channels.Channel<Pair<Int, Login?>>(tentativas.size.coerceAtLeast(1))
+                val jobs = tentativas.mapIndexed { i, (d, ua) -> launch { canal.send(i to runCatching { tentarLogin(http, d, user, pass, ua) }.getOrNull()) } }
+                // Testa todos ao mesmo tempo, mas a ORDEM DO PAINEL manda: depois que o primeiro responde, espera
+                // um pouco pelos que estão antes dele na lista (o painel coloca no topo o DNS que entrega o vídeo;
+                // um DNS pode aceitar o login e recusar o vídeo, como 403).
+                val oks = sortedMapOf<Int, Login>()
+                val responderam = mutableSetOf<Int>()
                 var vencida: Login? = null
-                repeat(tentativas.size) {
-                    when (val x = canal.receive()) {
-                        is Login.Ok -> { achou = x; jobs.forEach { it.cancel() }; return@coroutineScope x }
+                var prazo = Long.MAX_VALUE
+                while (responderam.size < tentativas.size) {
+                    val r = if (prazo == Long.MAX_VALUE) canal.receive() else {
+                        val restante = prazo - System.currentTimeMillis()
+                        if (restante <= 0) break
+                        kotlinx.coroutines.withTimeoutOrNull(restante) { canal.receive() } ?: break
+                    }
+                    val (i, x) = r
+                    responderam += i
+                    when (x) {
+                        is Login.Ok -> { oks[i] = x; if (prazo == Long.MAX_VALUE) prazo = System.currentTimeMillis() + 2_500 }
                         is Login.Vencida -> if (vencida == null) vencida = x
                         Login.SenhaErrada -> wrong = true
                         else -> {}
                     }
+                    // Já tem um OK e todos os que vêm antes dele na lista já responderam: é esse.
+                    if (oks.isNotEmpty() && (0 until oks.firstKey()).all { it in responderam }) break
                 }
-                achou ?: vencida
+                jobs.forEach { it.cancel() }
+                oks.values.firstOrNull() ?: vencida
             }
             if (r != null) return@withContext r
             if (wrong) break // o servidor respondeu e recusou: não adianta trocar a identificação
