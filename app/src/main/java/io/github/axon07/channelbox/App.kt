@@ -106,7 +106,8 @@ class App : Application(), ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("images"))
-                    .maxSizeBytes(200L * 1024 * 1024)
+                    // Capas guardadas no aparelho: 60 MB (30 MB no modo leve). Antes era 200 MB e o app crescia sozinho.
+                    .maxSizeBytes(if (io.github.axon07.channelbox.ui.ZarkLeve.ativo) 30L * 1024 * 1024 else 60L * 1024 * 1024)
                     .build()
             }
             .build()
