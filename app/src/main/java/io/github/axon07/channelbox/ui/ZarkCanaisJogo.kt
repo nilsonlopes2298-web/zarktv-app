@@ -91,15 +91,19 @@ object CanalDoJogo {
             val comuns = setOf("club", "clube", "futebol", "football", "esporte", "sport", "sporting", "united", "city", "real", "atletico", "athletic", "the")
             fun palavras(nome: String) = limpa(nome).split(" ").filter { it.length >= 4 && it !in comuns }.ifEmpty { limpa(nome).split(" ").filter { it.length >= 3 } }
             val pc = palavras(j.casa.nome); val pf = palavras(j.fora.nome)
-            val grupoJogos = Regex("""jogos|eventos|ppv|pay.?per.?view|futebol ao vivo|campeonato|partidas|ao vivo""", RegexOption.IGNORE_CASE)
-            fun temTime(ch: io.github.axon07.channelbox.data.ChannelEntity, p: List<String>) = limpa(ch.name).let { n -> p.any { Regex("(^| )" + Regex.escape(it)).containsMatchIn(n) } }
+            val grupoJogos = Regex("""jogos|eventos|ppv|pay.?per.?view|futebol|campeonato|partidas|ao vivo|esporte|sport|liga|copa|league""", RegexOption.IGNORE_CASE)
+            // Compara pelo começo das palavras (5 letras): "Hamburgo" = "Hamburger" = "Hamburg", "Hertha" = "Hertha BSC".
+            fun temTime(ch: io.github.axon07.channelbox.data.ChannelEntity, p: List<String>) = limpa(ch.name).split(" ").filter { it.length >= 3 }.let { ws ->
+                p.any { t -> val r = t.take(5); ws.any { w -> w.startsWith(r) || (w.length >= 5 && t.startsWith(w.take(5))) } }
+            }
             val doDia = allChannels.filter { ch -> !ehFilme(ch) && grupoJogos.containsMatchIn(ch.groupTitle) }
-            val osDois = doDia.filter { temTime(it, pc) && temTime(it, pf) }
+            // Os dois times no nome do canal: vale em qualquer grupo (é prova forte de que é este jogo).
+            val osDois = allChannels.filter { !ehFilme(it) && temTime(it, pc) && temTime(it, pf) }
             val umTime = if (osDois.isEmpty()) doDia.filter { temTime(it, pc) || temTime(it, pf) } else emptyList()
             val achados = (osDois + umTime)
             // Reserva: as outras qualidades do mesmo canal do jogo (mesmo nome-base).
             val bases = achados.map { Qualidades.base(it.name) }.toSet()
-            val variacoes = if (bases.isEmpty()) emptyList() else doDia.filter { Qualidades.base(it.name) in bases }
+            val variacoes = if (bases.isEmpty()) emptyList() else allChannels.filter { Qualidades.base(it.name) in bases }
             return MemoriaCanais.ordenar(zarkCtxJogo, (achados + variacoes).distinctBy { it.id }.take(8)) { it.id }
         }
 }
