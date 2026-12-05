@@ -2465,7 +2465,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     fun zarkLimparConta() {
         zarkAvisarAcesso("saiu")
+        // Saiu da conta/servidor: nada do anterior fica (canal, filme, último canal, imagem parada), em todos os apps.
+        runCatching { stopVod() }
         player.esquecer()
+        _current.value = null
+        previous = null
+        jaTentados.clear()
+        zarkContaToken.value++
+        viewModelScope.launch { runCatching { c.settings.setLastChannel("") } }
         zarkConta.value = null
         zarkVencida.value = null
         ZarkConfig.salvarVencimento(getApplication(), null)
