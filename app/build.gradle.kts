@@ -81,6 +81,14 @@ android {
     }
 
     signingConfigs {
+        // Chave FIXA só dos APKs de homologação (teste): assim cada APK novo instala por cima do anterior
+        // sem apagar login e histórico. Não serve para o app oficial (que usa a chave permanente do release).
+        create("homologTeste") {
+            storeFile = file("homolog-teste.keystore")
+            storePassword = "homologteste"
+            keyAlias = "homolog"
+            keyPassword = "homologteste"
+        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
@@ -106,7 +114,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".homolog"
             versionNameSuffix = "-homolog"
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("homologTeste")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "HOMOLOG", "true")
             buildConfigField("String", "ESPORTES_URL", "\"https://painel.zarktvqx.cfd/homolog/checkout/api/sports/v1\"")

@@ -2263,8 +2263,10 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             val epgPainel = ZarkConfig.epgDoServidor(getApplication(), p.name)
             if (epgPainel.isNotBlank() && epgPainel != p.epgUrl) savePlaylist(p.copy(epgUrl = epgPainel))
             val atual = XtreamClient.Login(p.xtServer, p.xtUser, p.xtPass).base
-            // O DNS salvo primeiro; depois os outros do mesmo servidor.
-            val dns = (listOf(atual) + grupo?.dns.orEmpty()).distinct()
+            // A ordem do painel manda: o primeiro DNS do painel que responder vira o do cliente (assim um DNS que
+            // loga mas recusa o vídeo, como 403, sai da frente quando o painel coloca outro no topo).
+            // Sem o servidor no painel, só o DNS salvo.
+            val dns = (grupo?.dns.orEmpty() + atual).distinct()
             when (val r = ZarkConfig.login(c.http, ZarkConfig.Server(p.name, dns), p.xtUser, p.xtPass)) {
                 is ZarkConfig.Login.Vencida -> {
                     ZarkConfig.salvarVencimento(getApplication(), r.expira ?: 1L)
