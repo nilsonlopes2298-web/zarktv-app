@@ -126,8 +126,8 @@ fun ZarkLoginScreen(
         if (refreshState is RefreshState.Running && !refreshState.background) sawRunning = true
         val pronto = refreshState is RefreshState.Done || (refreshState as? RefreshState.Running)?.background == true
         if (sawRunning && pronto && !sucesso) {
-            // Deu certo. No celular entra direto; na TV mostra a animação de boas-vindas antes.
-            if (io.github.axon07.channelbox.system.Aparelho.soCelular) onDone() else sucesso = true
+            // Deu certo: entra direto nos canais (o "Tudo certo!" fica só na página do QR Code, no celular do cliente).
+            onDone()
         }
     }
     // Separado do de cima: se o estado do carregamento mudar durante a animação, a entrada não pode travar.
