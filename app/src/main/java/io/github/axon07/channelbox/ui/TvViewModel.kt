@@ -1772,8 +1772,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             if (!s.hasSource) return@launch
             val hasChannels = repo.allChannels().isNotEmpty()
             // "Turn on last channel on app start" off: open on the guide without playing.
-            // Celular abre no Início (filmes e séries): nada toca sozinho por trás até o cliente escolher.
-            val autoPlay = s.playLastOnStart && !io.github.axon07.channelbox.system.Aparelho.soCelular
+            val autoPlay = false // nada toca sozinho ao abrir (celular e TV): só quando o cliente escolhe
             if (hasChannels && autoPlay) ensurePlaying()
             val stale = s.refreshHours > 0 && System.currentTimeMillis() - s.lastRefresh > s.refreshHours * HOUR
             if (!hasChannels || stale) {
@@ -2437,6 +2436,16 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 ZarkPrefs.setAdulto(ctx, false)
                 zarkAdulto.value = false
                 repo.vodChanged()
+                // O que estiver tocando e for adulto para na hora (canal ao vivo, filme ou o PiP) e não volta.
+                val ch = _current.value
+                val vod = playingVod
+                if (ch != null && adultoBloq(ch.name, ch.groupTitle)) {
+                    runCatching { player.esquecer() }
+                    _current.value = null
+                    previous = null
+                    viewModelScope.launch { runCatching { c.settings.setLastChannel("") } }
+                }
+                if (vod != null && adultoBloq(vod.first.category, vod.first.title)) runCatching { stopVod() }
                 zarkAvisoHot.value = "Hot +18 bloqueado" to "A aba Hot e os canais e filmes adultos saíram da tela inicial. Para ver de novo, libere com a sua senha em Perfil → Hot +18."
             }
             _pinRequest.value = if (hasPin) PinRequest("Hot +18: digite a senha para BLOQUEAR.\nA aba Hot vai sair da tela inicial.", onSuccess = bloquear)
