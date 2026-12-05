@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -208,35 +212,64 @@ private fun AcaoCel(icone: androidx.compose.ui.graphics.vector.ImageVector, nome
     }
 }
 
-/** "Você também pode gostar": grade de 3 capas, com a nota no canto. */
-@OptIn(ExperimentalLayoutApi::class)
+/** "Você também pode gostar": grade de 3 capas, com a nota no canto, do mesmo gênero do título aberto. */
 @Composable
 private fun ParecidosCel(vm: TvViewModel, atual: VodEntity, onOpen: (VodEntity) -> Unit) {
-    val parecidos by remember(atual.id) {
-        vm.vodTop(atual.kind, atual.category, 13).let { f ->
-            kotlinx.coroutines.flow.flow { f.collect { l -> emit(l.filter { it.id != atual.id }.take(9)) } }
+    var parecidos by remember(atual.id) { mutableStateOf<List<VodEntity>>(emptyList()) }
+    LaunchedEffect(atual.id) {
+        val pool = runCatching { vm.vodTop(atual.kind, atual.category, 20).first() }.getOrDefault(emptyList())
+            .filter { it.id != atual.id && it.title != atual.title }
+        // Mostra logo os da mesma categoria; depois refina pelo gênero (ficha do servidor, com cache).
+        parecidos = pool.take(9)
+        fun generos(t: String?) = t.orEmpty().lowercase().split(',', '/', '&', '|').map { it.trim() }.filter { it.length > 2 }.toSet()
+        val meus = generos(runCatching { vm.zarkFicha(atual) }.getOrNull()?.genero)
+        if (meus.isEmpty()) return@LaunchedEffect
+        val infantis = setOf("animação", "animacao", "família", "familia", "kids", "infantil", "animation", "family")
+        val souInfantil = meus.any { it in infantis }
+        val candidatos = pool.take(if (io.github.axon07.channelbox.ui.ZarkLeve.ativo) 12 else 24)
+        val sem = kotlinx.coroutines.sync.Semaphore(3)
+        val pontuados = kotlinx.coroutines.coroutineScope {
+            candidatos.map { c ->
+                async {
+                    sem.withPermit {
+                        val g = generos(kotlinx.coroutines.withTimeoutOrNull(6000) { runCatching { vm.zarkFicha(c) }.getOrNull() }?.genero)
+                        val infantil = g.any { it in infantis }
+                        val pontos = if (!souInfantil && infantil) -1 else g.count { it in meus }
+                        c to pontos
+                    }
+                }
+            }.awaitAll()
         }
-    }.collectAsState(initial = emptyList())
+        val mesmos = pontuados.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+        val neutros = pontuados.filter { it.second == 0 }.map { it.first }
+        parecidos = (mesmos + neutros).take(9)
+    }
     if (parecidos.isEmpty()) return
+    Spacer(Modifier.height(8.dp))
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14EDEDED)))
     Spacer(Modifier.height(16.dp))
     Text("Você também pode gostar", color = T1, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     Spacer(Modifier.height(12.dp))
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(20.dp), maxItemsInEachRow = 3) {
-        parecidos.forEach { p ->
-            Column(Modifier.weight(1f).clickable { onOpen(p) }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Elevado)) {
-                    if (!p.poster.isNullOrBlank()) AsyncImage(p.poster, p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    p.rating?.toDoubleOrNull()?.takeIf { it > 0 }?.let {
-                        Text(String.format(java.util.Locale.US, "%.1f", it), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.background(Laranja, RoundedCornerShape(bottomEnd = 6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+    // Linhas de 3 com altura própria (sem FlowRow: ele sobrepunha as capas dentro da rolagem).
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        parecidos.chunked(3).forEach { linha ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                linha.forEach { p ->
+                    Column(Modifier.weight(1f).clickable { onOpen(p) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Elevado)) {
+                            if (!p.poster.isNullOrBlank()) AsyncImage(p.poster, p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            p.rating?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 }?.let {
+                                Text(String.format(java.util.Locale.US, "%.1f", it), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.background(Laranja, RoundedCornerShape(bottomEnd = 6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(p.title, color = T1, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(p.title, color = T1, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+                repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        repeat((3 - parecidos.size % 3) % 3) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -337,24 +370,24 @@ fun FichaSerieCel(b: VodBrowser, show: VodEntity, progress: Map<String, VodProgr
                         }
                         Spacer(Modifier.height(12.dp))
                     }
-                    val colunas = 5
+                    val colunas = 6
                     val daFaixa = faixas.getOrNull(faixa).orEmpty()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         daFaixa.chunked(colunas).forEach { linha ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 linha.forEach { ep ->
                                     val atual = ep.id == b.previewId || (b.previewId == null && ep.id == ultimo?.id)
                                     val pr = progress[ep.id]
                                     val frac = pr?.let { if (it.duration > 0) (it.position.toFloat() / it.duration).coerceIn(0f, 1f) else 0f } ?: 0f
                                     val visto = frac >= 0.9f
                                     Box(
-                                        Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                        Modifier.weight(1f).aspectRatio(1.25f).clip(RoundedCornerShape(6.dp))
                                             .background(if (atual) Vermelho else Elevado)
                                             .clickable { if (ep.id == b.previewId) b.acaoTelaCheia?.invoke() else tocar(ep) },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (atual) AppIcon(AppIcons.Play, tint = Color.White, size = 20.dp)
-                                        else Text("${if (ep.episode > 0) ep.episode else inSeason.indexOf(ep) + 1}", color = if (visto) T3 else T1, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        if (atual) AppIcon(AppIcons.Play, tint = Color.White, size = 16.dp)
+                                        else Text("${if (ep.episode > 0) ep.episode else inSeason.indexOf(ep) + 1}", color = if (visto) T3 else T1, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                         if (visto && !atual) Text("✓", color = Vermelho, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp))
                                         if (frac > 0.02f && !atual) Box(
                                             Modifier.align(Alignment.BottomStart).fillMaxWidth(frac).height(3.dp).background(Vermelho)
