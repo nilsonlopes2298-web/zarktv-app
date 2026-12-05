@@ -1462,6 +1462,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         val url = item.url ?: return showToast("Download deste título ainda está em desenvolvimento")
         val ctx = getApplication<Application>()
         if (io.github.axon07.channelbox.data.Baixados.baixado(ctx, item.id) != null) return showToast("Já está nos seus downloads (Perfil → Baixados)")
+        // 1ª vez: pede para liberar o armazenamento (os downloads ficam criptografados na pasta ZarkPlayer do aparelho).
+        val prefsCofre = ctx.getSharedPreferences("zarktv_cofre", android.content.Context.MODE_PRIVATE)
+        if (!io.github.axon07.channelbox.data.Cofre.acessoLiberado(ctx) && !prefsCofre.getBoolean("pediu", false) &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            prefsCofre.edit().putBoolean("pediu", true).apply()
+            showToast("Libere \"Permitir acesso\" para guardar seus downloads no aparelho e toque em Baixar de novo")
+            io.github.axon07.channelbox.data.Cofre.pedirAcesso(ctx)
+            return
+        }
         viewModelScope.launch {
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {

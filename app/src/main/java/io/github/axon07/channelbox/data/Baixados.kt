@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 /**
  * ZarkTV: filmes e episódios baixados para ver sem internet (só filmes e séries; canal não grava).
  * Usa o gerenciador de downloads do Android (continua baixando com o app fechado e mostra o
- * progresso na barra de notificações). O arquivo fica na pasta do app — some se desinstalar.
+ * progresso na barra de notificações). O arquivo fica criptografado na pasta ZarkPlayer do aparelho (ver Cofre).
  */
 object Baixados {
     data class Item(val id: String, val titulo: String, val capa: String?, val kind: String, val downloadId: Long, val arquivo: String)
@@ -42,11 +42,12 @@ object Baixados {
 
     /** Começa a baixar [url] (já conferida). */
     fun baixar(ctx: Context, http: okhttp3.OkHttpClient, item: VodEntity, titulo: String, capa: String?, url: String): Boolean = runCatching {
-        // Fica na área privada do app: não aparece na galeria, no gerenciador de arquivos nem no
-        // computador, e some se desinstalar. Nome sem extensão de vídeo (o player descobre o formato sozinho).
-        val pasta = File(ctx.noBackupFilesDir, "baixados").apply { mkdirs() } // também fora do backup do Google
+        // Fica no armazenamento do aparelho (pasta ZarkPlayer), CRIPTOGRAFADO com a chave deste app:
+        // só abre aqui dentro. Nome sem título nem extensão de vídeo.
+        val pasta = Cofre.pasta(ctx)
+        val chave = Cofre.chave(ctx)
         val nome = java.security.MessageDigest.getInstance("SHA-1").digest(item.id.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
-        val arquivo = File(pasta, "$nome.zkv")
+        val arquivo = File(pasta, "$nome.zkx")
         salvar(ctx, listOf(Item(item.id, titulo, capa, item.kind, 0L, arquivo.absolutePath)) + lista(ctx).filter { it.id != item.id })
         andamento[item.id] = 0
         escopo.launch {
@@ -59,9 +60,12 @@ object Baixados {
                     val total = corpo.contentLength()
                     corpo.byteStream().use { inp ->
                         parte.outputStream().use { out ->
+                            val iv = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+                            out.write(iv) // os 16 primeiros bytes guardam o IV
                             val buf = ByteArray(256 * 1024); var feito = 0L; var n: Int
                             while (inp.read(buf).also { n = it } >= 0) {
                                 if (!andamento.containsKey(item.id)) error("cancelado")
+                                Cofre.cifrarEm(chave, iv, feito, buf, 0, n)
                                 out.write(buf, 0, n); feito += n
                                 if (total > 0) andamento[item.id] = (feito * 100 / total).toInt().coerceIn(0, 99)
                             }

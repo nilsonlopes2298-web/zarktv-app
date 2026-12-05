@@ -595,6 +595,7 @@ class TvPlayer(
             .setDefaultRequestProperties(s.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) })
         // DefaultDataSource adds udp://, rtmp://, file:// … and uses OkHttp for http(s).
         val dataSource = if (s.url.startsWith("smb://")) SmbDataSource.Factory(storageSettings)
+        else if (s.url.startsWith("file://") && s.url.endsWith(".zkx")) CofreDataSource.Factory(io.github.axon07.channelbox.data.Cofre.chave(context)) // download criptografado
         else DefaultDataSource.Factory(context, httpSource)
         // ZarkTV: canais Full HD de IPTV costumam vir sem "quadro-chave IDR" e com unidades de acesso
         // fora do padrão; sem estas opções o player fica só carregando (HD/SD abrem, FHD não).
