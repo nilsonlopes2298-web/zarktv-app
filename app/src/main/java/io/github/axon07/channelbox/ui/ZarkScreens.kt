@@ -687,17 +687,53 @@ fun ZarkCarregando(refreshState: RefreshState) {
         t.animateTo(0.84f, tween(dur, easing = LinearEasing))
     }
     LaunchedEffect(Unit) { delay(700); aviso.animateTo(1f, tween(500)) }
-    Box(Modifier.fillMaxSize()) {
-        AberturaQuadro(t.value, ZarkLeve.ativo)
+    Box(Modifier.fillMaxSize().background(Color(0xFF070707))) {
+        // Por trás: faixas de luz vermelhas e brancas correndo (estilo abertura da Netflix), enquanto carrega.
+        FitasDeLuz(Modifier.fillMaxSize().graphicsLayer { alpha = aviso.value })
+        AberturaQuadro(t.value, ZarkLeve.ativo, comFundo = false)
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).graphicsLayer { alpha = aviso.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BarrinhaCarregando(Modifier.width(200.dp))
-            Spacer(Modifier.height(12.dp))
             Text("Atualizando seu conteúdo", color = Color(0xCCFFFFFF), fontSize = 13.sp)
             Text("Isso acontece uma vez por dia", color = Color(0x66FFFFFF), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
         }
+    }
+}
+
+/**
+ * Faixas verticais de luz (vermelho, vinho e branco) que passam devagar da direita para a esquerda,
+ * mais fortes no centro e sumindo nas bordas. Leve: poucas faixas e 30 quadros/s; TV Box fraca: parada.
+ */
+@Composable
+internal fun FitasDeLuz(modifier: Modifier = Modifier) {
+    val leve = ZarkLeve.ativo
+    val fitas = remember {
+        val r = java.util.Random(7)
+        List(if (leve) 10 else 26) {
+            val cor = when (r.nextInt(10)) { 0, 1 -> Color.White; 2, 3, 4 -> Color(0xFFFF2A2A); 5, 6 -> Color(0xFF8B0000); else -> Color(0xFFE50914) }
+            floatArrayOf(r.nextFloat(), 0.004f + r.nextFloat() * 0.03f, 0.25f + r.nextFloat() * 0.75f, 0.35f + r.nextFloat() * 0.65f) to cor
+        }
+    }
+    val tempo = if (leve) 0f else {
+        val inf = rememberInfiniteTransition(label = "fitas")
+        inf.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart), label = "t").value
+    }
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fitas.forEachIndexed { i, (v, cor) ->
+            val (x0, larg, vel, forca) = listOf(v[0], v[1], v[2], v[3])
+            val x = (((x0 - tempo * vel) % 1f) + 1f) % 1f * (w * 1.2f) - w * 0.1f
+            // mais forte no meio da tela, apagando nas laterais
+            val meio = 1f - (kotlin.math.abs(x / w - 0.5f) * 2f).coerceIn(0f, 1f)
+            val a = (0.10f + 0.35f * forca) * (0.25f + 0.75f * meio) * (if (cor == Color.White) 0.55f else 1f)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, cor.copy(alpha = a), cor.copy(alpha = a), Color.Transparent)),
+                topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w * larg, h),
+            )
+        }
+        // vinheta: escurece em cima e embaixo para a marca e o texto aparecerem bem
+        drawRect(Brush.verticalGradient(listOf(Color(0xCC070707), Color.Transparent, Color.Transparent, Color(0xEE070707))))
     }
 }
 

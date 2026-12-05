@@ -151,14 +151,14 @@ fun ZarkAberturaAnimada(onFim: () -> Unit) {
  *  0,86–1,00  sai com leve aproximação e transparência, mostrando a tela que já carregou por baixo
  */
 @Composable
-internal fun AberturaQuadro(t: Float, leve: Boolean) {
+internal fun AberturaQuadro(t: Float, leve: Boolean, comFundo: Boolean = true) {
     fun fase(a: Float, b: Float) = suave.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
     val saida = fase(0.86f, 1f)
     Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer { val z = 1f + 0.03f * fase(0.45f, 0.86f) + 0.06f * saida; alpha = 1f - saida; scaleX = z; scaleY = z }
-            .background(ZarkAnimacao.fundo)
+            .then(if (comFundo) Modifier.background(ZarkAnimacao.fundo) else Modifier)
             .pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
     ) {
