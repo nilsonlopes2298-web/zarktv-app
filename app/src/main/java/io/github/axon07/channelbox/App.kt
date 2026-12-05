@@ -105,7 +105,9 @@ class App : Application(), ImageLoaderFactory {
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(io.github.axon07.channelbox.ui.ZarkLeve.fracaoCacheImagens).build() }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("images"))
+                    // Igual XCIPTV/IPTV: as capas ficam no armazenamento do aparelho (Android/data/<app>/cache,
+                    // no cartão/armazenamento externo quando existe), não junto do app. Sem permissão extra.
+                    .directory((externalCacheDir?.takeIf { it.canWrite() } ?: cacheDir).resolve("images"))
                     // Capas guardadas no aparelho: 60 MB (30 MB no modo leve). Antes era 200 MB e o app crescia sozinho.
                     .maxSizeBytes(if (io.github.axon07.channelbox.ui.ZarkLeve.ativo) 30L * 1024 * 1024 else 60L * 1024 * 1024)
                     .build()

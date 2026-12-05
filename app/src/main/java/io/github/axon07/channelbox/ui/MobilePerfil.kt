@@ -227,6 +227,20 @@ fun PerfilCel(
                         vm.showToast("Vale completo ao reabrir o app")
                     })
                 }
+                // Capas guardadas no aparelho: mostra quanto ocupa e limpa com um toque (voltam a carregar sozinhas).
+                run {
+                    val ctxC = androidx.compose.ui.platform.LocalContext.current
+                    var mb by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(-1L) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        mb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            (runCatching { coil.Coil.imageLoader(ctxC).diskCache?.size }.getOrNull() ?: 0L) / (1024 * 1024)
+                        }
+                    }
+                    Linha(AppIcons.Close, "Limpar capas guardadas", if (mb >= 0) "$mb MB" else null, {
+                        runCatching { coil.Coil.imageLoader(ctxC).memoryCache?.clear(); coil.Coil.imageLoader(ctxC).diskCache?.clear() }
+                        mb = 0; vm.showToast("Capas limpas: voltam a carregar sozinhas")
+                    })
+                }
                 Linha(AppIcons.Headset, "Enviar diagnóstico", "para o suporte", onClick = { vm.zarkEnviarDiagnostico(ctxDiag) })
                 Linha(AppIcons.Externo, "Verificar atualização", "v" + vm.appVersion, onAtualizar, ultima = true)
             }
