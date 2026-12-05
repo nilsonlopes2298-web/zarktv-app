@@ -1655,6 +1655,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private val jaTentados = mutableSetOf<String>()
 
     init {
+        // Jogos do dia: a aba Jogos lê o grupo "Jogos do dia" da lista desta conta.
+        io.github.axon07.channelbox.data.JogosDaLista.canais = { allChannels.value }
         viewModelScope.launch { while (true) { delay(45_000); runCatching { conferirTela() } } }
         // Relatório de erros para o painel: quem (usuário), em qual servidor e o que estava assistindo.
         io.github.axon07.channelbox.player.ZarkRelatorio.contexto = {

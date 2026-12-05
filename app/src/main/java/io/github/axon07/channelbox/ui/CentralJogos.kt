@@ -80,6 +80,9 @@ internal fun CentralJogosCel(
                 jogos = d.filter { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it.inicio)) == alvo }
                 fonte = "direto"; recebida = System.currentTimeMillis()
             } else if (l != null) { jogos = l.jogos; fonte = l.fonte; recebida = l.recebidaEm }
+            // Hoje: os jogos que o servidor libera (grupo "Jogos do dia" da lista) mandam; a fonte completa o placar.
+            val hojeTxt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            if (dia == null || dia == hojeTxt) jogos = io.github.axon07.channelbox.data.JogosDaLista.montar(jogos)
             delay(30_000)
         }
     }

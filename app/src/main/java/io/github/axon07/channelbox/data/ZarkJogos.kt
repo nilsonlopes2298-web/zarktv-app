@@ -45,7 +45,10 @@ object ZarkJogos {
     private fun JsonObject.o(k: String) = this[k] as? JsonObject
     private fun JsonObject.a(k: String) = (this[k] as? JsonArray).orEmpty()
 
-    suspend fun hoje(http: OkHttpClient): List<Jogo> = withContext(Dispatchers.IO) {
+    /** Jogos do dia: os da lista do servidor (grupo "Jogos do dia") mandam; a fonte só completa placar/escudos. */
+    suspend fun hoje(http: OkHttpClient): List<Jogo> = JogosDaLista.montar(hojeFonte(http))
+
+    private suspend fun hojeFonte(http: OkHttpClient): List<Jogo> = withContext(Dispatchers.IO) {
         // Motor esportivo ligado: uma lista central para todas as telas (aba, alerta de gol, lembretes, destaque),
         // com cache e pedido condicional. Nunca volta a consultar a ESPN direto quando o motor está ligado.
         if (ZarkEsportes.ativo()) {
