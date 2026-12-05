@@ -678,7 +678,8 @@ fun ZarkErroConteudo(motivo: String, onTentar: () -> Unit, onOutraConta: () -> U
 /** Tela "Carregando conteúdo": Canais, Filmes e Séries, Guia — como no app antigo, com a marca ZarkTV. */
 @Composable
 fun ZarkCarregando(refreshState: RefreshState) {
-    CarregandoEtapasConteudo(refreshState, io.github.axon07.channelbox.BuildConfig.VERSION_NAME)
+    // Como antes: só a animação da marca enquanto o conteúdo carrega por trás (sem lista de etapas).
+    ZarkAbertura(io.github.axon07.channelbox.BuildConfig.VERSION_NAME, carregando = true)
 }
 
 /** Em que etapa o carregamento REAL está, lida das mensagens do repositório (nada de porcentagem inventada). */

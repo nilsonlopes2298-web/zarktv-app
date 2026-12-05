@@ -1772,7 +1772,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             if (!s.hasSource) return@launch
             val hasChannels = repo.allChannels().isNotEmpty()
             // "Turn on last channel on app start" off: open on the guide without playing.
-            val autoPlay = s.playLastOnStart
+            // Celular abre no Início (filmes e séries): nada toca sozinho por trás até o cliente escolher.
+            val autoPlay = s.playLastOnStart && !io.github.axon07.channelbox.system.Aparelho.soCelular
             if (hasChannels && autoPlay) ensurePlaying()
             val stale = s.refreshHours > 0 && System.currentTimeMillis() - s.lastRefresh > s.refreshHours * HOUR
             if (!hasChannels || stale) {

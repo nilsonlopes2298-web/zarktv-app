@@ -70,7 +70,7 @@ fun AbaTvCelular(
         upcoming.forEach { (id, l) -> m.putIfAbsent(chaveEpg(id.substringBeforeLast('.')), l) }
         m
     }
-    val vermelho = ZarkCores.Vermelho
+    val vermelho = Color(0xFFE50914)
     Column(Modifier.fillMaxSize()) {
         // ---- Vídeo ----
         // Canal tocando: nada na frente da imagem. Um toque mostra os botões por 4 s;
@@ -111,84 +111,66 @@ fun AbaTvCelular(
             ) { AppIcon(AppIcons.TelaCheia, tint = Color.White, size = 18.dp) }
         }
 
-        // ---- Agora no canal: nome, programa atual com andamento, o próximo, qualidades e ações ----
+        // ---- Outras qualidades do canal que está tocando (FHD, HD, SD…) ----
         val atualCh = current
         val variantes = androidx.compose.runtime.remember(atualCh?.id, channels) { if (atualCh == null) emptyList() else Qualidades.variantes(atualCh, channels, { it.name }, { it.id }) }
-        if (atualCh != null) {
-            val lista = (atualCh.epgId?.let { upcoming[it] } ?: porNome[chaveEpg(atualCh.name)]).orEmpty()
-            val ag = lista.firstOrNull { it.start <= now && it.stop > now }
-            val prox = lista.firstOrNull { it.start >= (ag?.stop ?: now) }
-            val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
-            Column(Modifier.fillMaxWidth().background(ZarkCores.Superficie).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(width = 52.dp, height = 34.dp), contentAlignment = Alignment.Center) { ChannelLogo(atualCh.logoUrl, atualCh.name, Modifier.fillMaxSize()) }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ZarkSelo("AO VIVO"); Spacer(Modifier.width(6.dp))
-                            Text(atualCh.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(ag?.title ?: "Programação não informada pelo servidor", color = if (ag != null) Color.White else ZarkCores.Texto3, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                    }
-                    IconeVideo(if (atualCh.id in favorites) AppIcons.EstrelaCheia else AppIcons.Estrela, if (atualCh.id in favorites) Color(0xFFFFC107) else Color.White) { onFavorite(atualCh) }
-                    IconeVideo(AppIcons.TelaCheia) { onFull() }
-                }
-                if (ag != null) {
-                    val frac = ((now - ag.start).toFloat() / (ag.stop - ag.start).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.format(java.util.Date(ag.start)), color = ZarkCores.Texto3, fontSize = 11.sp)
-                        Box(Modifier.padding(horizontal = 8.dp).weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x22FFFFFF))) {
-                            Box(Modifier.fillMaxWidth(frac).height(3.dp).background(vermelho))
-                        }
-                        Text(f.format(java.util.Date(ag.stop)), color = ZarkCores.Texto3, fontSize = 11.sp)
-                    }
-                }
-                if (prox != null) Text("A seguir  ${f.format(java.util.Date(prox.start))}  ${prox.title}", color = ZarkCores.Texto2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                // Qualidades do mesmo canal (FHD, HD, SD…): só as que existem na lista do servidor.
-                if (variantes.size > 1) androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.padding(top = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-                ) {
-                    items(variantes.size) { i ->
-                        val v = variantes[i]
-                        val sel = v.id == atualCh.id
-                        Text(
-                            Qualidades.rotulo(v.name), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                .background(if (sel) vermelho else ZarkCores.Superficie2).clickable { if (!sel) onPick(v) }
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // ---- Categorias na horizontal (Favoritos primeiro): a lista de canais fica com a largura toda ----
-        val favoritos = currentGroup == ChannelFilter.Favorites
-        val grupos = listOf(ChannelFilter.Favorites to "★ Favoritos") + groups.filter { it.first != ChannelFilter.Favorites }
-        val estadoGrupos = rememberLazyListState()
-        LaunchedEffect(currentGroup) { grupos.indexOfFirst { it.first == currentGroup }.takeIf { it > 0 }?.let { runCatching { estadoGrupos.animateScrollToItem((it - 1).coerceAtLeast(0)) } } }
-        androidx.compose.foundation.lazy.LazyRow(
-            Modifier.fillMaxWidth().background(ZarkCores.Fundo), state = estadoGrupos,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        if (variantes.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(
+            Modifier.fillMaxWidth().background(Color(0xFF141416)),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(grupos.size, key = { grupos[it].second }) { i ->
-                val (f, nome) = grupos[i]
-                val sel = f == currentGroup
+            item { Text("Qualidade", color = Color(0xFFA1A1A6), fontSize = 12.sp) }
+            items(variantes.size) { i ->
+                val v = variantes[i]
+                val sel = v.id == atualCh?.id
                 Text(
-                    nome.trim(), color = Color.White, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
-                    modifier = Modifier.height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(17.dp))
-                        .background(if (sel) vermelho else ZarkCores.Superficie).clickable { onGroup(f) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    Qualidades.rotulo(v.name), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(if (sel) vermelho else Color(0xFF2A2A2E)).clickable { if (!sel) onPick(v) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
         }
 
-        // ---- Canais ----
+        // ---- Canais | Favoritos ----
+        val favoritos = currentGroup == ChannelFilter.Favorites
+        Row(Modifier.fillMaxWidth().background(Color(0xFF19191B)).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Canais", color = if (!favoritos) vermelho else Color(0xFFA1A1A6), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f).clickable { if (favoritos) onGroup(groups.firstOrNull { it.first != ChannelFilter.Favorites }?.first ?: ChannelFilter.All) },
+            )
+            Box(Modifier.width(1.dp).height(18.dp).background(Color(0x14EDEDED)))
+            Text(
+                "Favoritos", color = if (favoritos) vermelho else Color(0xFFA1A1A6), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f).clickable { onGroup(ChannelFilter.Favorites) },
+            )
+        }
+
+        // ---- Grupos | Canais ----
         Row(Modifier.fillMaxWidth().weight(1f)) {
+            val grupos = groups.filter { it.first != ChannelFilter.Favorites }
+            LazyColumn(Modifier.width(118.dp).fillMaxHeight().background(Color(0xFF0F0F10))) {
+                items(grupos, key = { it.second }) { (f, nome) ->
+                    val sel = f == currentGroup
+                    Row(
+                        Modifier.fillMaxWidth().height(64.dp).background(if (sel) Color(0xFF2A2A2E) else Color.Transparent).clickable { onGroup(f) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().background(if (sel) vermelho else Color.Transparent))
+                        Text(
+                            nome.trim(), color = if (sel) Color.White else Color(0xFFA1A1A6), fontSize = 14.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp),
+                        )
+                    }
+                }
+            }
             val estado = rememberLazyListState()
             LaunchedEffect(currentGroup) { runCatching { estado.scrollToItem(0) } }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().background(ZarkCores.Fundo), state = estado) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF141415)), state = estado) {
                 if (channels.isEmpty()) item {
                     Text(
                         if (favoritos) "Nenhum favorito ainda. Toque na ☆ do vídeo para favoritar." else "Nenhum canal neste grupo.",
@@ -204,15 +186,13 @@ fun AbaTvCelular(
                         f.format(java.util.Date(it.start)) + " – " + f.format(java.util.Date(it.stop)) + "  " + it.title
                     }
                     Row(
-                        // Canal tocando: superfície mais clara com faixa vermelha à esquerda (sem pintar a linha toda).
-                        Modifier.fillMaxWidth().height(80.dp).padding(bottom = 1.dp).background(if (tocando) ZarkCores.Superficie2 else ZarkCores.Superficie)
+                        Modifier.fillMaxWidth().height(84.dp).padding(bottom = 2.dp).background(Color(0xFF1C1C1F))
+                            .background(if (tocando) vermelho else Color.Transparent)
                             .clickable { if (tocando) onFull() else onPick(ch) }
-                            .padding(end = 10.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.width(3.dp).fillMaxHeight().background(if (tocando) vermelho else Color.Transparent))
-                        Spacer(Modifier.width(7.dp))
-                        Box(Modifier.size(width = 56.dp, height = 38.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 60.dp, height = 40.dp), contentAlignment = Alignment.Center) {
                             ChannelLogo(ch.logoUrl, ch.name, Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.width(10.dp))
@@ -223,14 +203,14 @@ fun AbaTvCelular(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                agora ?: "Sem programação", color = ZarkCores.Texto2, fontSize = 12.sp,
+                                agora ?: "Sem programação", color = if (tocando) Color(0xEEFFFFFF) else Color(0xFFA1A1A6), fontSize = 12.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             if (prog != null) {
                                 Spacer(Modifier.height(6.dp))
                                 val frac = ((now - prog.start).toFloat() / (prog.stop - prog.start).coerceAtLeast(1)).coerceIn(0f, 1f)
                                 Box(Modifier.fillMaxWidth(0.9f).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color(0x33FFFFFF))) {
-                                    Box(Modifier.fillMaxWidth(frac).height(2.dp).background(vermelho))
+                                    Box(Modifier.fillMaxWidth(frac).height(2.dp).background(if (tocando) Color.White else vermelho))
                                 }
                             }
                         }
