@@ -84,15 +84,22 @@ object CanalDoJogo {
             // Memória: dentro das opções confirmadas, o que já funcionou neste aparelho vem antes.
             val confirmados = doPainel + MemoriaCanais.ordenar(zarkCtxJogo, automaticos.filter { ch -> doPainel.none { it.id == ch.id } }) { it.id }
             if (confirmados.isNotEmpty()) return confirmados
-            // Nada confirmado (ex.: central de jogos fora do ar e a fonte só diz "ESPN"): igual ao app oficial,
-            // oferece os canais da emissora (ESPN, ESPN 2…), os com o nome do time e os de esporte, nessa ordem,
-            // com os que já funcionaram neste aparelho na frente. O cliente troca pelos botões embaixo do vídeo.
-            fun limpa(t: String) = t.lowercase().replace(Regex("[^a-z0-9]"), "")
-            val porTransmissao = allChannels.filter { ch -> !ehFilme(ch) && transmissao.any { palavra(it).containsMatchIn(ch.name.lowercase()) } }
-            val times = listOf(j.casa.nome, j.fora.nome).map(::limpa).filter { it.length >= 4 }
-            val porTime = allChannels.filter { ch -> !ehFilme(ch) && times.any { limpa(ch.name).contains(it) } }
-            val esporte = Regex("""premiere|espn|sportv|tnt ?sports|band ?sports|combate|caz[eé] ?tv|disney ?\+|goat|nosso futebol|onefootball|dazn|eleven|\bsports?\b|futebol|ppv|pay-per-view|jogos""", RegexOption.IGNORE_CASE)
-            val esportes = allChannels.filter { !ehFilme(it) && (esporte.containsMatchIn(it.name) || esporte.containsMatchIn(it.groupTitle)) }
-            return MemoriaCanais.ordenar(zarkCtxJogo, (porTransmissao + porTime + esportes).distinctBy { it.id }.take(60)) { it.id }
+            // Nada confirmado (ex.: central de jogos fora do ar): usa o grupo "Jogos do dia" da própria lista, que já
+            // traz o canal de cada partida no nome (ex.: "Chelsea x Liverpool 12:30 [ESPN]"). Só entra o canal DESTE
+            // jogo e as variações de qualidade dele (FHD/HD/SD) como reserva — nunca todos os canais de esporte.
+            fun limpa(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().replace(Regex("[^a-z0-9 ]"), " ")
+            val comuns = setOf("club", "clube", "futebol", "football", "esporte", "sport", "sporting", "united", "city", "real", "atletico", "athletic", "the")
+            fun palavras(nome: String) = limpa(nome).split(" ").filter { it.length >= 4 && it !in comuns }.ifEmpty { limpa(nome).split(" ").filter { it.length >= 3 } }
+            val pc = palavras(j.casa.nome); val pf = palavras(j.fora.nome)
+            val grupoJogos = Regex("""jogos|eventos|ppv|pay.?per.?view|futebol ao vivo|campeonato|partidas|ao vivo""", RegexOption.IGNORE_CASE)
+            fun temTime(ch: io.github.axon07.channelbox.data.ChannelEntity, p: List<String>) = limpa(ch.name).let { n -> p.any { Regex("(^| )" + Regex.escape(it)).containsMatchIn(n) } }
+            val doDia = allChannels.filter { ch -> !ehFilme(ch) && grupoJogos.containsMatchIn(ch.groupTitle) }
+            val osDois = doDia.filter { temTime(it, pc) && temTime(it, pf) }
+            val umTime = if (osDois.isEmpty()) doDia.filter { temTime(it, pc) || temTime(it, pf) } else emptyList()
+            val achados = (osDois + umTime)
+            // Reserva: as outras qualidades do mesmo canal do jogo (mesmo nome-base).
+            val bases = achados.map { Qualidades.base(it.name) }.toSet()
+            val variacoes = if (bases.isEmpty()) emptyList() else doDia.filter { Qualidades.base(it.name) in bases }
+            return MemoriaCanais.ordenar(zarkCtxJogo, (achados + variacoes).distinctBy { it.id }.take(8)) { it.id }
         }
 }
