@@ -678,8 +678,27 @@ fun ZarkErroConteudo(motivo: String, onTentar: () -> Unit, onOutraConta: () -> U
 /** Tela "Carregando conteúdo": Canais, Filmes e Séries, Guia — como no app antigo, com a marca ZarkTV. */
 @Composable
 fun ZarkCarregando(refreshState: RefreshState) {
-    // Como antes: só a animação da marca enquanto o conteúdo carrega por trás (sem lista de etapas).
-    ZarkAbertura(io.github.axon07.channelbox.BuildConfig.VERSION_NAME, carregando = true)
+    // A mesma abertura animada do app (estilo Netflix), parada na marca, com uma linha fina e um aviso
+    // discreto embaixo, enquanto canais, filmes e séries carregam por trás.
+    val t = remember { androidx.compose.animation.core.Animatable(0f) }
+    val aviso = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val dur = if (ZarkLeve.ativo) 900 else 1300
+        t.animateTo(0.84f, tween(dur, easing = LinearEasing))
+    }
+    LaunchedEffect(Unit) { delay(700); aviso.animateTo(1f, tween(500)) }
+    Box(Modifier.fillMaxSize()) {
+        AberturaQuadro(t.value, ZarkLeve.ativo)
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).graphicsLayer { alpha = aviso.value },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BarrinhaCarregando(Modifier.width(200.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("Atualizando seu conteúdo", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+            Text("Isso acontece uma vez por dia", color = Color(0x66FFFFFF), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
 }
 
 /** Em que etapa o carregamento REAL está, lida das mensagens do repositório (nada de porcentagem inventada). */
