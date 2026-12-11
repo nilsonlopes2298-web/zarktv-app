@@ -65,6 +65,11 @@ object IconeSazonal {
 
     /** Liga o ícone certo (e desliga os outros). Não faz nada se já estiver certo. */
     fun aplicar(c: Context) = runCatching {
+        // Android TV / Google TV / TV Box: NÃO troca o ícone. Desligar o atalho com que o app foi
+        // aberto faz o sistema encerrar o app, e a tela inicial da TV continua apontando para o
+        // atalho desligado: o app "abre e fecha" sozinho (começou em 1º/12, com o ícone de Natal).
+        // Na TV fica o ícone que já estiver ligado; a troca por data vale só no celular/tablet.
+        if (Aparelho.ehTv(c.resources.configuration) || ehTelevisao(c)) return@runCatching
         val painel = doPainel(c)
         val alvo = if (painel == "auto") daData() else painel
         val pm = c.packageManager
@@ -82,4 +87,12 @@ object IconeSazonal {
             if (k != alvo) pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
     }
+
+    /** TV de verdade (Android TV, Google TV, Fire TV ou box com leanback), mesmo no APK "auto". */
+    private fun ehTelevisao(c: Context): Boolean = runCatching {
+        val pm = c.packageManager
+        pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature("amazon.hardware.fire_tv") ||
+            !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+    }.getOrDefault(true)
 }
