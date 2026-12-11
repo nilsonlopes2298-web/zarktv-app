@@ -51,7 +51,7 @@ object ZarkRelatorio {
         val prefs = app.getSharedPreferences("zarktv_travamento", android.content.Context.MODE_PRIVATE)
         prefs.getString("ultimo", null)?.let { guardado ->
             prefs.edit().remove("ultimo").commit()
-            registrar("App fechou sozinho", guardado.take(120))
+            registrar("App fechou sozinho", guardado.take(120), urgente = true)
         }
         val anterior = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
@@ -66,7 +66,7 @@ object ZarkRelatorio {
     }
 
     /** Um erro aconteceu (tipo já sem endereço). */
-    fun registrar(tipo: String, detalhe: String = "") = runCatching {
+    fun registrar(tipo: String, detalhe: String = "", urgente: Boolean = false) = runCatching {
         val agora = System.currentTimeMillis()
         val ctx = runCatching { contexto() }.getOrDefault(emptyMap())
         val ev = buildJsonObject {
@@ -83,7 +83,7 @@ object ZarkRelatorio {
             enviadosNaJanela++
             if (fila.isEmpty()) primeiroNaFila = agora
             fila.add(ev)
-            if (fila.size < 5 && agora - primeiroNaFila < 60_000L) return@runCatching
+            if (!urgente && fila.size < 5 && agora - primeiroNaFila < 60_000L) return@runCatching
             enviar = ArrayList(fila); fila.clear()
         }
         mandar(enviar)
