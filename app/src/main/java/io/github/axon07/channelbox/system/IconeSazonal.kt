@@ -14,6 +14,9 @@ import java.util.Calendar
  * A troca é feita quando o app sai da tela, para não atrapalhar quem está assistindo.
  */
 object IconeSazonal {
+    /** Troca automática de ícone por data. Desligada: desligar um atalho derruba o app (TV, celular e tablet). */
+    private const val TROCA_LIGADA = false
+
     private val APELIDOS = linkedMapOf(
         "padrao" to "IconePadrao",
         "natal" to "IconeNatal",
@@ -70,6 +73,10 @@ object IconeSazonal {
         // atalho desligado: o app "abre e fecha" sozinho (começou em 1º/12, com o ícone de Natal).
         // Na TV fica o ícone que já estiver ligado; a troca por data vale só no celular/tablet.
         if (Aparelho.ehTv(c.resources.configuration) || ehTelevisao(c)) return@runCatching
+        // Celular e tablet: mesmo problema — o ícone da tela inicial fica apontando para o atalho
+        // desligado e o app "nem abre" ao tocar (ou fecha sozinho na troca). A troca automática
+        // fica DESLIGADA em todos os aparelhos até existir um jeito seguro; fica o ícone atual.
+        if (!TROCA_LIGADA) return@runCatching
         val painel = doPainel(c)
         val alvo = if (painel == "auto") daData() else painel
         val pm = c.packageManager
