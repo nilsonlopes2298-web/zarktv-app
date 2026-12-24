@@ -31,13 +31,13 @@ jobs:
       - name: Testes do login e da lista
         run: ./gradlew --no-daemon testUnicoDebugUnitTest
       - name: Compilar
-        run: ./gradlew --no-daemon assembleTvProva assembleUnicoProva -PappVersionName=1.${{ github.run_number }}.0
+        # APK do teste automático: a lista aponta para o servidor simulado (o 1º DNS está fora do ar de propósito).
+        run: ./gradlew --no-daemon assembleTvProva assembleUnicoProva assembleZarkplayProva assembleMobileProva -PappVersionName=1.${{ github.run_number }}.0 -PservidorTeste=http://10.0.2.2:8098,http://10.0.2.2:8099
       - name: Conferir a otimização
         run: |
           pip install --quiet androguard==4.1.4
           mkdir -p saida
-          cp "$(find app/build/outputs/apk/tv/prova -name '*.apk')" saida/zarktv-tv-teste.apk
-          cp "$(find app/build/outputs/apk/unico/prova -name '*.apk')" saida/zarktv-teste.apk
+          for f in tv unico zarkplay mobile; do cp "$(find app/build/outputs/apk/$f/prova -name '*.apk')" saida/$f.apk; done
           set +e
           python3 tools/verifica_apk.py saida/*.apk > saida/verificacao.txt 2>&1; R=$?
           set -e
@@ -53,36 +53,44 @@ jobs:
 
   android-tv:
     needs: compilar
-    if: always()
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 34]
+        include:
+          - { nome: tv-android9, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 28, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: tv-android14, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: zarktv-android14-tv, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: zarkplay-android14-tv, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: mobile-celular, app: mobile, pacote: cfd.zarktvqx.mobile.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
+          - { nome: zarktv-celular, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: apk-final
           path: novo
-      - name: Ligar a aceleração
+      - name: Vídeos de teste e aceleração
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: App oficial atual (para comparar)
-        run: curl -fsSL -o oficial.apk https://github.com/${{ github.repository }}/releases/download/latest/zarktv-tv.apk
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          E="-c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p -g 50 -b:v 1200k -c:a aac -ar 48000 -ac 2 -b:a 96k"
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=f=440 -t 180 $E -f mpegts canal.ts
+          ffmpeg -loglevel error -f lavfi -i testsrc=s=1280x720:r=25 -f lavfi -i sine=f=300 -t 120 $E -movflags +faststart filme.mp4
+          ls -la canal.ts filme.mp4
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: android-tv
-          arch: x86
-          profile: tv_1080p
+          target: ${{ matrix.alvo }}
+          arch: ${{ matrix.arq }}
+          profile: ${{ matrix.perfil }}
           disable-animations: false
-          script: bash tools/testa_abertura.sh ${{ matrix.api }}
+          script: bash tools/testa_completo.sh ${{ matrix.nome }} novo/${{ matrix.app }}.apk ${{ matrix.pacote }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tv-${{ matrix.api }}
+          name: tela-${{ matrix.nome }}
           path: resultado/
           retention-days: 14
 
@@ -97,15 +105,14 @@ jobs:
       - name: Juntar
         run: |
           mkdir -p pub
-          { echo "Compilar: ${{ needs.compilar.result }} | Android TV: ${{ needs.android-tv.result }}"; for f in tudo/apk-*/verificacao.txt tudo/tv-*/resumo.txt; do echo; echo "== $f"; cat "$f"; done; } > pub/resultado.txt || true
-          for d in tudo/tv-*; do for f in "$d"/*.png "$d"/*.log; do [ -f "$f" ] && cp "$f" "pub/$(basename "$d")-$(basename "$f")"; done; done
-          if [ "${{ needs.compilar.result }}" = success ] && [ "${{ needs.android-tv.result }}" = success ]; then cp tudo/apk-final/*.apk pub/; fi
-          cat pub/resultado.txt; ls -la pub
+          { echo "Compilar: ${{ needs.compilar.result }} | Uso completo: ${{ needs.android-tv.result }}"; cat tudo/apk-final/verificacao.txt; for f in tudo/tela-*/*-resumo.txt; do echo; cat "$f"; done; } > pub/resultado.txt || true
+          (cd tudo && tar czf ../pub/telas.tgz tela-*) || true
+          cat pub/resultado.txt
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: teste
+          tag_name: teste-relatorio
           target_commitish: ${{ github.sha }}
-          name: ZarkTV TESTE (não é a versão dos clientes)
+          name: Relatório do teste automático (não é app para instalar)
           prerelease: true
           files: pub/*
-          body: Versão de teste das correções. Instala ao lado do app oficial e não se atualiza sozinha.
+          body: Resultado e fotos das telas do teste automático com servidor simulado.

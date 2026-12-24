@@ -1,5 +1,6 @@
 package io.github.axon07.channelbox.data
 
+import io.github.axon07.channelbox.BuildConfig
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -76,8 +77,13 @@ object ZarkConfig {
         get(http, url)?.takeIf { txt -> runCatching { parse(txt).isNotEmpty() }.getOrDefault(false) }
     }
 
+    /** Só no APK do teste automático: servidor simulado no lugar da lista (vazio em todos os outros). */
+    private val simulado: List<Server> = if (!BuildConfig.TESTE || BuildConfig.SERVIDOR_TESTE.isBlank()) emptyList()
+        else listOf(Server("Simulado", BuildConfig.SERVIDOR_TESTE.split(',')))
+
     /** Servidores do painel; se a internet falhar usa a última cópia boa, senão a lista padrão. */
     suspend fun servers(context: Context, http: OkHttpClient): List<Server> = withContext(Dispatchers.IO) {
+        if (simulado.isNotEmpty()) return@withContext simulado
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Endereço principal e, se cair, os de reserva que o próprio config.json informa no campo
         // "reserva" (lista de links) — guardados da última vez que o principal respondeu.
@@ -102,7 +108,7 @@ object ZarkConfig {
     }
 
     /** Lista salva (sem internet), para a tela abrir na hora. */
-    fun cached(context: Context): List<Server> =
+    fun cached(context: Context): List<Server> = simulado.takeIf { it.isNotEmpty() } ?:
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CONFIG, null)
             ?.let { parse(it).takeIf { l -> l.isNotEmpty() } } ?: PADRAO
 

@@ -32,6 +32,7 @@ android {
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"nilsonlopes2298-web/zarktv-app\"")
         buildConfigField("boolean", "TESTE", "false")
+        buildConfigField("String", "SERVIDOR_TESTE", "\"\"")
     }
 
     // ZarkTV: três versões do mesmo código.
@@ -113,6 +114,8 @@ android {
             signingConfig = signingConfigs.getByName("chaveTeste")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "TESTE", "true")
+            // Teste automático no GitHub: -PservidorTeste=http://a,http://b troca a lista por um servidor simulado.
+            buildConfigField("String", "SERVIDOR_TESTE", "\"${findProperty("servidorTeste") ?: ""}\"")
         }
     }
 
