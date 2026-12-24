@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Abre o app oficial (comparação) e o de teste num Android TV virtual e vê se algum fecha sozinho.
+API=$1; mkdir -p resultado; RES=resultado/resumo.txt; : > $RES
+testa() { # nome, apk, pacote
+  adb install -r -g "$2" || { echo "$1: NÃO INSTALOU" >> $RES; return 1; }
+  adb logcat -c
+  for vez in 1 2 3; do
+    adb shell am force-stop "$3"
+    adb shell monkey -p "$3" -c android.intent.category.LEANBACK_LAUNCHER 1 > /dev/null 2>&1
+    sleep 25
+    adb shell pidof "$3" > /dev/null && echo "$1 (Android API $API) abertura $vez: ABERTO" >> $RES || echo "$1 (Android API $API) abertura $vez: FECHOU" >> $RES
+    adb exec-out screencap -p > "resultado/$1-$vez.png"
+  done
+  adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_UP KEYCODE_DPAD_RIGHT; sleep 5
+  adb exec-out screencap -p > "resultado/$1-controle.png"
+  adb logcat -d -b crash > "resultado/$1-travamentos.log"
+  n=$(grep -c 'FATAL EXCEPTION' "resultado/$1-travamentos.log")
+  echo "$1 (Android API $API): $n travamento(s)" >> $RES
+  grep -m3 -E 'Exception|Error|channelbox' "resultado/$1-travamentos.log" >> $RES
+  adb shell am force-stop "$3"
+  [ "$n" = 0 ] && adb shell true
+}
+testa oficial oficial.apk cfd.zarktvqx.tv || true
+testa teste novo/zarktv-tv-teste.apk cfd.zarktvqx.tv.teste; R=$?
+cat $RES
+grep -q '^teste.*FECHOU' $RES && R=1
+exit $R

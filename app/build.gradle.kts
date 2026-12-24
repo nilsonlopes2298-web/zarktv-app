@@ -31,6 +31,7 @@ android {
         versionName = appVersionName
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"nilsonlopes2298-web/zarktv-app\"")
+        buildConfigField("boolean", "TESTE", "false")
     }
 
     // ZarkTV: três versões do mesmo código.
@@ -77,6 +78,13 @@ android {
     }
 
     signingConfigs {
+        // Chave FIXA só dos APKs de teste (não serve para o app oficial, que usa a chave permanente).
+        create("chaveTeste") {
+            storeFile = file("homolog-teste.keystore")
+            storePassword = "homologteste"
+            keyAlias = "homolog"
+            keyPassword = "homologteste"
+        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
@@ -95,6 +103,16 @@ android {
             // Official releases are signed with the permanent key so in-app updates install over
             // the old version. Local/CI test builds fall back to the debug key.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        // TESTE: igual ao oficial (mesma otimização), mas instala AO LADO dele (pacote com ".teste")
+        // com o nome "ZarkTV TESTE" e sem se atualizar sozinho. Nunca vai para os clientes.
+        create("teste") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".teste"
+            versionNameSuffix = "-teste"
+            signingConfig = signingConfigs.getByName("chaveTeste")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "TESTE", "true")
         }
     }
 

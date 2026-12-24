@@ -1,0 +1,119 @@
+name: APK de teste (correções)
+
+# Só para TESTE: pacote ".teste", instala ao lado do app oficial e não se atualiza sozinho.
+# Sai na versão "teste" do GitHub; não mexe em "latest", "mobile" nem "beta" (o que os clientes usam).
+on:
+  push:
+    branches: [teste-correcoes]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: teste-correcoes
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [final, r8-de-fabrica, sem-otimizar-tela]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Preparar a variante
+        run: |
+          V=${{ matrix.variante }}
+          if [ "$V" != final ]; then sed -i '/com.android.tools:r8:/d' settings.gradle.kts; fi
+          if [ "$V" = sem-otimizar-tela ]; then
+            sed -i 's/^-keep,allowoptimization class io.github.axon07.channelbox.\*\* .*/-keep,allowoptimization class !io.github.axon07.channelbox.ui.TvAppKt,io.github.axon07.channelbox.** { *; }\n-keep class io.github.axon07.channelbox.ui.TvAppKt { *; }/' app/proguard-rules.pro
+          fi
+          git diff | cat
+      - name: Testes do login e da lista
+        if: matrix.variante == 'final'
+        run: ./gradlew --no-daemon testUnicoDebugUnitTest
+      - name: Compilar
+        run: ./gradlew --no-daemon assembleTvTeste assembleUnicoTeste -PappVersionName=1.${{ github.run_number }}.0
+      - name: Conferir a otimização
+        run: |
+          pip install --quiet androguard==4.1.4
+          mkdir -p saida
+          cp "$(find app/build/outputs/apk/tv/teste -name '*.apk')" saida/zarktv-tv-teste.apk
+          cp "$(find app/build/outputs/apk/unico/teste -name '*.apk')" saida/zarktv-teste.apk
+          set +e
+          python3 tools/verifica_apk.py saida/*.apk > saida/verificacao.txt 2>&1; R=$?
+          set -e
+          cat saida/verificacao.txt
+          echo "::notice title=Verificacao ${{ matrix.variante }}::$(tr '\n' ' ' < saida/verificacao.txt | cut -c1-900)"
+          if [ "${{ matrix.variante }}" = final ]; then exit $R; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apk-${{ matrix.variante }}
+          path: saida/
+          retention-days: 14
+
+  android-tv:
+    needs: compilar
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-final
+          path: novo
+      - name: Ligar a aceleração
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: App oficial atual (para comparar)
+        run: curl -fsSL -o oficial.apk https://github.com/${{ github.repository }}/releases/download/latest/zarktv-tv.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          disable-animations: false
+          script: bash tools/testa_abertura.sh ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-${{ matrix.api }}
+          path: resultado/
+          retention-days: 14
+
+  publicar:
+    needs: [compilar, android-tv]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: tudo
+      - name: Juntar
+        run: |
+          mkdir -p pub
+          { echo "Compilar: ${{ needs.compilar.result }} | Android TV: ${{ needs.android-tv.result }}"; for f in tudo/apk-*/verificacao.txt tudo/tv-*/resumo.txt; do echo; echo "== $f"; cat "$f"; done; } > pub/resultado.txt || true
+          for d in tudo/tv-*; do for f in "$d"/*.png "$d"/*.log; do [ -f "$f" ] && cp "$f" "pub/$(basename "$d")-$(basename "$f")"; done; done
+          if [ "${{ needs.compilar.result }}" = success ] && [ "${{ needs.android-tv.result }}" = success ]; then cp tudo/apk-final/*.apk pub/; fi
+          cat pub/resultado.txt; ls -la pub
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: teste
+          target_commitish: ${{ github.sha }}
+          name: ZarkTV TESTE (não é a versão dos clientes)
+          prerelease: true
+          files: pub/*
+          body: Versão de teste das correções. Instala ao lado do app oficial e não se atualiza sozinha.

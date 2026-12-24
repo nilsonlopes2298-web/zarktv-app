@@ -66,6 +66,12 @@ jobs:
             ./gradlew --no-daemon assembleUnicoRelease assembleTvRelease assembleMobileRelease assembleZarkplayRelease -PappVersionName="$VERSAO"
           fi
 
+      # Trava: não publica APK com a tela quebrada pela otimização (aconteceu na 1.283 e na 1.285 de TV).
+      - name: Conferir os APKs antes de publicar
+        run: |
+          pip install --quiet androguard==4.1.4
+          find app/build/outputs/apk -path '*release*' -name '*.apk' -print0 | xargs -0 python3 tools/verifica_apk.py
+
       - name: Renomear e gerar version.json
         run: |
           NOTAS=$(git log -1 --pretty=%s | sed 's/"/\\"/g')
