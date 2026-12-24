@@ -72,7 +72,7 @@ for _ in range(4):
     ns = tela(); c = acha(ns, r"Canal Simulado")
     if c: toca(c[0]); time.sleep(6)
     else:
-        m = acha(ns, r"^(tv ao vivo|canais ao vivo|ao vivo|canais|tv)$") or acha(ns, r"ao vivo|canais") or acha(ns, r"^(pular|agora não|depois|ok|entendi|fechar|continuar)$")
+        m = acha(ns, r"^Blocos$") or acha(ns, r"^(tv ao vivo|canais ao vivo|ao vivo|canais)$") or acha(ns, r"ao vivo|canais") or [n for n in acha(ns, r"^tv$") if n["h"] < 60] or acha(ns, r"^(pular|agora não|depois|ok|entendi|fechar|continuar)$")
         if m: toca(m[0]); time.sleep(6)
         else: sh("input keyevent 23"); time.sleep(5)
     foto("canal")
@@ -82,10 +82,15 @@ b = [int(l.split()[-1]) for l in registro("CANAL_BYTES")]; ok = diz(bool(b) and 
 # Filme (informativo).
 for _ in range(3): sh("input keyevent 4"); time.sleep(3); 
 if not vivo() or not acha(tela(), r"film|in[ií]cio"): sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(12)
-for _ in range(5):
+for _ in range(8):
     if registro("FILME "): break
     ns = tela(); f = acha(ns, r"^(assistir|reproduzir)") or acha(ns, r"Filme Simulado") or acha(ns, r"^filmes$") or acha(ns, r"filmes")
     if f: toca(f[0]); time.sleep(5)
+    else:
+        i = acha(ns, r"^(in[ií]cio|explorar|destaques)$")
+        if i: toca(i[-1])
+        else: sh("input keyevent 4")
+        time.sleep(4)
     foto("filme")
 time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abriu (informativo)")
 diz(vivo(), "continua aberto no fim"); fim(0 if ok and vivo() else 1)
