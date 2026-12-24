@@ -40,13 +40,13 @@ jobs:
         if: matrix.variante == 'final'
         run: ./gradlew --no-daemon testUnicoDebugUnitTest
       - name: Compilar
-        run: ./gradlew --no-daemon assembleTvTeste assembleUnicoTeste -PappVersionName=1.${{ github.run_number }}.0
+        run: ./gradlew --no-daemon assembleTvProva assembleUnicoProva -PappVersionName=1.${{ github.run_number }}.0
       - name: Conferir a otimização
         run: |
           pip install --quiet androguard==4.1.4
           mkdir -p saida
-          cp "$(find app/build/outputs/apk/tv/teste -name '*.apk')" saida/zarktv-tv-teste.apk
-          cp "$(find app/build/outputs/apk/unico/teste -name '*.apk')" saida/zarktv-teste.apk
+          cp "$(find app/build/outputs/apk/tv/prova -name '*.apk')" saida/zarktv-tv-teste.apk
+          cp "$(find app/build/outputs/apk/unico/prova -name '*.apk')" saida/zarktv-teste.apk
           set +e
           python3 tools/verifica_apk.py saida/*.apk > saida/verificacao.txt 2>&1; R=$?
           set -e

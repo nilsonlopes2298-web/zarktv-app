@@ -106,7 +106,7 @@ android {
         }
         // TESTE: igual ao oficial (mesma otimização), mas instala AO LADO dele (pacote com ".teste")
         // com o nome "ZarkTV TESTE" e sem se atualizar sozinho. Nunca vai para os clientes.
-        create("teste") {
+        create("prova") {
             initWith(getByName("release"))
             applicationIdSuffix = ".teste"
             versionNameSuffix = "-teste"
