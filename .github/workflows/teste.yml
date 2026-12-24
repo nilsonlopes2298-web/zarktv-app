@@ -28,16 +28,23 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        id: guardado
+        with:
+          path: saida
+          key: apks-${{ hashFiles('app/src/**', 'app/build.gradle.kts', 'settings.gradle.kts', 'gradle/libs.versions.toml', 'app/proguard-rules.pro') }}
       - name: Testes do login e da lista
+        if: steps.guardado.outputs.cache-hit != 'true'
         run: ./gradlew --no-daemon testUnicoDebugUnitTest
       - name: Compilar
+        if: steps.guardado.outputs.cache-hit != 'true'
         # APK do teste automático: a lista aponta para o servidor simulado (o 1º DNS está fora do ar de propósito).
         run: ./gradlew --no-daemon assembleTvProva assembleUnicoProva assembleZarkplayProva assembleMobileProva -PappVersionName=1.${{ github.run_number }}.0 -PservidorTeste=http://10.0.2.2:8098,http://10.0.2.2:8099
       - name: Conferir a otimização
         run: |
           pip install --quiet androguard==4.1.4
           mkdir -p saida
-          for f in tv unico zarkplay mobile; do cp "$(find app/build/outputs/apk/$f/prova -name '*.apk')" saida/$f.apk; done
+          [ -f saida/tv.apk ] || for f in tv unico zarkplay mobile; do cp "$(find app/build/outputs/apk/$f/prova -name '*.apk')" saida/$f.apk; done
           set +e
           python3 tools/verifica_apk.py saida/*.apk > saida/verificacao.txt 2>&1; R=$?
           set -e

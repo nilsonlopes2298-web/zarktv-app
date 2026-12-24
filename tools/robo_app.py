@@ -47,19 +47,24 @@ adb("logcat", "-c"); sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 
 if not vivo(): sh(f"monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
 if not diz(vivo(), "abriu"): foto("nao-abriu"); fim(1)
 espera(r"^Entrar$", 40); ns = foto("login")
-def digita(campo, texto):
-    ns = tela(); a = [n for n in ns if "Edit" in n["c"]]
-    alvo = (acha(ns, campo) or a[(0 if "usu" in campo else 1):][:1]) if ns else []
-    if not alvo: return False
-    toca(alvo[-1]); sh(f"input text {texto}"); time.sleep(1)
-    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 4"); time.sleep(2)
+def digita(rotulo, texto):
+    """Toca no campo (caixa de texto, dica ou logo abaixo do rótulo) e digita."""
+    ns = tela(); ordem = 0 if rotulo.startswith("Usu") else 1
+    edit = [n for n in ns if "Edit" in n["c"]]
+    dica = acha(ns, r"digite s(eu|ua) " + rotulo[:3]); rot = [n for n in ns if n["t"].strip().lower() == rotulo.lower()]
+    if len(edit) > ordem: toca(edit[ordem])
+    elif dica: toca(dica[0])
+    elif rot: n = rot[0]; sh(f"input tap {n['x'] + 60} {n['y'] + 2 * n['h'] + 3}"); time.sleep(2)
+    else: return False
+    sh(f"input text {texto}"); time.sleep(1); foto("digitou-" + rotulo[:3].lower())
+    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     return True
-diz(digita("digite seu usu", "simulado"), "digitou o usuário"); diz(digita("digite sua senha", "senha123"), "digitou a senha"); foto("preenchido")
+diz(digita("Usuário", "simulado"), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
 a = acha(tela(), r"^Simulado$")
 if a: toca(a[0])
 a = acha(tela(), r"^Entrar$")
 if a: toca(max(a, key=lambda n: n["y"]))
-entrou = espera(r"digite s(eu|ua)|Conferindo", 60, some=True); time.sleep(12); ns = foto("dentro")
+entrou = espera(r"^Usu.rio$|Lembrar de mim|digite s(eu|ua)|Conferindo", 60, some=True); time.sleep(12); ns = foto("dentro")
 if not diz(bool(entrou) and bool(registro("API get_live_streams ok")), "entrou e carregou a lista de canais"): fim(1)
 # Canal: abre a parte de TV ao vivo (se não estiver nela) e escolhe um canal.
 for _ in range(4):
