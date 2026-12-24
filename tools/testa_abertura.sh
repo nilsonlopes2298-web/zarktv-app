@@ -14,9 +14,10 @@ testa() { # nome, apk, pacote
   adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_UP KEYCODE_DPAD_RIGHT; sleep 5
   adb exec-out screencap -p > "resultado/$1-controle.png"
   adb logcat -d -b crash > "resultado/$1-travamentos.log"
-  n=$(grep -c 'FATAL EXCEPTION' "resultado/$1-travamentos.log")
+  # Só o nosso app: no Android 14 a interface do próprio emulador vive travando.
+  n=$(grep -c "Process: $3," "resultado/$1-travamentos.log")
   echo "$1 (Android API $API): $n travamento(s)" >> $RES
-  grep -m3 -E 'Exception|Error|channelbox' "resultado/$1-travamentos.log" >> $RES
+  grep -m1 -A3 "Process: $3," "resultado/$1-travamentos.log" | cut -c1-260 >> $RES
   adb shell am force-stop "$3"
   [ "$n" = 0 ] && adb shell true
 }

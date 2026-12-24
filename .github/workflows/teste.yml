@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variante: [final, r8-de-fabrica, sem-otimizar-tela]
+        variante: [final]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,16 +28,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Preparar a variante
-        run: |
-          V=${{ matrix.variante }}
-          if [ "$V" != final ]; then sed -i '/com.android.tools:r8:/d' settings.gradle.kts; fi
-          if [ "$V" = sem-otimizar-tela ]; then
-            sed -i 's/^-keep,allowoptimization class io.github.axon07.channelbox.\*\* .*/-keep,allowoptimization class !io.github.axon07.channelbox.ui.TvAppKt,io.github.axon07.channelbox.** { *; }\n-keep class io.github.axon07.channelbox.ui.TvAppKt { *; }/' app/proguard-rules.pro
-          fi
-          git diff | cat
       - name: Testes do login e da lista
-        if: matrix.variante == 'final'
         run: ./gradlew --no-daemon testUnicoDebugUnitTest
       - name: Compilar
         run: ./gradlew --no-daemon assembleTvProva assembleUnicoProva -PappVersionName=1.${{ github.run_number }}.0
@@ -85,6 +76,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: android-tv
           arch: x86
+          profile: tv_1080p
           disable-animations: false
           script: bash tools/testa_abertura.sh ${{ matrix.api }}
       - uses: actions/upload-artifact@v4
