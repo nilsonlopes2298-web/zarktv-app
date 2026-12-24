@@ -1,0 +1,33 @@
+name: Conferir a versão oficial publicada
+
+# Baixa os APKs que os clientes recebem e vê se abrem sem fechar sozinhos, em Android TV virtual.
+on:
+  push:
+    branches: [teste-correcoes]
+    paths: ['.github/workflows/confere-oficial.yml', 'tools/testa_abertura.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  abrir:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          for a in zarktv zarktv-tv zarkplay zarktv-mobile; do curl -fsSL -o $a.apk https://github.com/${{ github.repository }}/releases/download/latest/$a.apk; done
+          # A versão com defeito (1.285 não existe mais no ar): o teste é instalar e abrir 3 vezes cada um.
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          script: bash tools/testa_abertura.sh ${{ matrix.api }}
