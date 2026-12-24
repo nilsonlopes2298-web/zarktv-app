@@ -1,5 +1,6 @@
 package io.github.axon07.channelbox.data
 
+import io.github.axon07.channelbox.BuildConfig
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,6 +23,13 @@ import java.util.concurrent.TimeUnit
 object ZarkConfig {
     /** Mesmo arquivo que o webplay usa: uma fonte só para web e app. */
     const val CONFIG_URL = "https://tv.zarktvqx.cfd/config.json"
+
+    /** De onde vem a lista, na ordem: se um endereço não abrir, tenta o próximo. */
+    val CONFIG_URLS = listOf(
+        CONFIG_URL,
+        "https://zark.zarktvqx.cfd/config.json",
+        "http://tv.zarktvqx.cfd/config.json",
+    )
     const val WHATSAPP = "https://wa.me/558587890473"
 
     /** [epg]: guias extras (XMLTV) do painel para este servidor, além do guia do próprio servidor. */
@@ -29,9 +37,9 @@ object ZarkConfig {
 
     /** Usada se o config.json não abrir e não houver cópia salva. */
     val PADRAO = listOf(
-        Server("Club", listOf("http://roncb.sytes.net")),
-        Server("Uniplay", listOf("http://zarktvqx.top")),
-        Server("Five", listOf("http://imagenshd.top")),
+        Server("Club", listOf("http://rondd88.online", "http://cdntst.sytes.net", "http://tstdns.sytes.net", "http://zarkc.shop")),
+        Server("Uniplay", listOf("http://zarkuni.shop", "http://luinsponps.com")),
+        Server("Five", listOf("http://zarkplay1.store", "http://zarkplay.store", "http://rstv.store", "http://imagenshd.top")),
         Server("Live", listOf("http://atomm.top")),
     )
 
@@ -64,16 +72,24 @@ object ZarkConfig {
     /** Identificações testadas no login (alguns servidores recusam uma ou outra). */
     private val IDENTIDADES = listOf(null, "okhttp/4.12.0", "VLC/3.0.20 LibVLC/3.0.20", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
 
+    /** Texto da lista no primeiro endereço que responder com servidores válidos (null = nenhum abriu). */
+    internal fun baixarLista(http: OkHttpClient, urls: List<String>): String? = urls.firstNotNullOfOrNull { url ->
+        get(http, url)?.takeIf { txt -> runCatching { parse(txt).isNotEmpty() }.getOrDefault(false) }
+    }
+
+    /** Só no APK do teste automático: servidor simulado no lugar da lista (vazio em todos os outros). */
+    private val simulado: List<Server> = if (!BuildConfig.TESTE || BuildConfig.SERVIDOR_TESTE.isBlank()) emptyList()
+        else listOf(Server("Simulado", BuildConfig.SERVIDOR_TESTE.split(',')))
+
     /** Servidores do painel; se a internet falhar usa a última cópia boa, senão a lista padrão. */
     suspend fun servers(context: Context, http: OkHttpClient): List<Server> = withContext(Dispatchers.IO) {
+        if (simulado.isNotEmpty()) return@withContext simulado
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Endereço principal e, se cair, os de reserva que o próprio config.json informa no campo
         // "reserva" (lista de links) — guardados da última vez que o principal respondeu.
         val salvo = prefs.getString(KEY_CONFIG, null)
         val reservas = salvo?.let { reservasDe(it) }.orEmpty()
-        val fresh = (listOf(CONFIG_URL) + reservas).distinct().firstNotNullOfOrNull { url ->
-            get(http, url)?.takeIf { txt -> parse(txt).isNotEmpty() }
-        }?.also { prefs.edit().putString(KEY_CONFIG, it).apply() }?.let { parse(it) }
+        val fresh = baixarLista(http, (CONFIG_URLS + reservas).distinct())?.also { prefs.edit().putString(KEY_CONFIG, it).apply() }?.let { parse(it) }
         fresh ?: prefs.getString(KEY_CONFIG, null)?.let { parse(it).takeIf { l -> l.isNotEmpty() } } ?: PADRAO
     }
 
@@ -92,7 +108,7 @@ object ZarkConfig {
     }
 
     /** Lista salva (sem internet), para a tela abrir na hora. */
-    fun cached(context: Context): List<Server> =
+    fun cached(context: Context): List<Server> = simulado.takeIf { it.isNotEmpty() } ?:
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CONFIG, null)
             ?.let { parse(it).takeIf { l -> l.isNotEmpty() } } ?: PADRAO
 
@@ -215,7 +231,7 @@ object ZarkConfig {
     }
 
     /**
-     * Login num servidor: testa TODOS os DNS dele ao mesmo tempo e entra pelo primeiro que aceitar
+     * Login num servidor: testa TODOS os DNS dele ao mesmo tempo e fica com o primeiro NA ORDEM DO PAINEL que aceitar
      * (antes era um de cada vez e um DNS fora do ar segurava a entrada por vários segundos).
      * Se nenhum responder com a identificação padrão, tenta as outras identificações, também ao mesmo tempo.
      */
@@ -225,19 +241,35 @@ object ZarkConfig {
         for (rodada in listOf(listOf<String?>(null), IDENTIDADES.drop(1))) {
             val r = kotlinx.coroutines.coroutineScope {
                 val tentativas = dnsLista.flatMap { d -> rodada.map { ua -> d to ua } }
-                val canal = kotlinx.coroutines.channels.Channel<Login?>(tentativas.size.coerceAtLeast(1))
-                val jobs = tentativas.map { (d, ua) -> launch { canal.send(runCatching { tentarLogin(http, d, user, pass, ua) }.getOrNull()) } }
-                var achou: Login? = null
+                val canal = kotlinx.coroutines.channels.Channel<Pair<Int, Login?>>(tentativas.size.coerceAtLeast(1))
+                // Fora do escopo do login: a chamada de rede não para no meio, e um DNS travado seguraria a entrada até o fim dela.
+                val escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+                tentativas.forEachIndexed { i, (d, ua) -> escopo.launch { canal.send(i to runCatching { tentarLogin(http, d, user, pass, ua) }.getOrNull()) } }
+                // Testa todos ao mesmo tempo, mas a ORDEM DO PAINEL manda: depois que o primeiro responde, espera
+                // um pouco pelos que estão antes dele na lista (o painel coloca no topo o DNS que entrega o vídeo;
+                // um DNS pode aceitar o login e recusar o vídeo, como 403).
+                val oks = sortedMapOf<Int, Login>()
+                val responderam = mutableSetOf<Int>()
                 var vencida: Login? = null
-                repeat(tentativas.size) {
-                    when (val x = canal.receive()) {
-                        is Login.Ok -> { achou = x; jobs.forEach { it.cancel() }; return@coroutineScope x }
+                var prazo = Long.MAX_VALUE
+                try { while (responderam.size < tentativas.size) {
+                    val r = if (prazo == Long.MAX_VALUE) canal.receive() else {
+                        val restante = prazo - System.currentTimeMillis()
+                        if (restante <= 0) break
+                        kotlinx.coroutines.withTimeoutOrNull(restante) { canal.receive() } ?: break
+                    }
+                    val (i, x) = r
+                    responderam += i
+                    when (x) {
+                        is Login.Ok -> { oks[i] = x; if (prazo == Long.MAX_VALUE) prazo = System.currentTimeMillis() + 2_500 }
                         is Login.Vencida -> if (vencida == null) vencida = x
                         Login.SenhaErrada -> wrong = true
                         else -> {}
                     }
-                }
-                achou ?: vencida
+                    // Já tem um OK e todos os que vêm antes dele na lista já responderam: é esse.
+                    if (oks.isNotEmpty() && (0 until oks.firstKey()).all { it in responderam }) break
+                } } finally { escopo.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+                oks.values.firstOrNull() ?: vencida
             }
             if (r != null) return@withContext r
             if (wrong) break // o servidor respondeu e recusou: não adianta trocar a identificação

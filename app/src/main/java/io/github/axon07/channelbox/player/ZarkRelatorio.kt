@@ -58,8 +58,8 @@ object ZarkRelatorio {
             runCatching {
                 val causa = generateSequence(e) { it.cause }.last()
                 val onde = (causa.stackTrace.firstOrNull { it.className.contains("channelbox") } ?: causa.stackTrace.firstOrNull())
-                    ?.let { "${it.fileName}:${it.lineNumber}" }.orEmpty()
-                prefs.edit().putString("ultimo", "${causa.javaClass.simpleName}: ${causa.message.orEmpty().take(60)} @ $onde").commit()
+                    ?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}".takeLast(60) }.orEmpty()
+                prefs.edit().putString("ultimo", "$onde | ${causa.javaClass.simpleName}: ${causa.message.orEmpty().take(200)}").commit()
             }
             anterior?.uncaughtException(t, e)
         }
