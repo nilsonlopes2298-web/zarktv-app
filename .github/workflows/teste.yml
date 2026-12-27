@@ -5,6 +5,7 @@ name: APK de teste (correções)
 on:
   push:
     branches: [teste-correcoes]
+    paths: ['app/**', 'settings.gradle.kts', 'tools/robo_app.py', 'tools/servidor_simulado.py']
   workflow_dispatch:
 
 permissions:
@@ -65,8 +66,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: zarkplay-android14-tv-gpu2, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p, gpu: swangle_indirect }
-          - { nome: zarkplay-android14-celular, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
+          - { nome: tv-android9, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 28, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: tv-android14, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: zarktv-android14-tv, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: zarkplay-android14-tv, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: mobile-celular, app: mobile, pacote: cfd.zarktvqx.mobile.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
+          - { nome: zarktv-celular, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -89,7 +94,8 @@ jobs:
           arch: ${{ matrix.arq }}
           profile: ${{ matrix.perfil }}
           disable-animations: false
-          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          # swiftshader derruba o emulador do Android 14 na tela inicial do ZarkPlay; swangle não.
+          emulator-options: -no-window -gpu ${{ matrix.alvo == 'android-tv' && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: bash tools/testa_completo.sh ${{ matrix.nome }} novo/${{ matrix.app }}.apk ${{ matrix.pacote }}
       - uses: actions/upload-artifact@v4
         if: always()
