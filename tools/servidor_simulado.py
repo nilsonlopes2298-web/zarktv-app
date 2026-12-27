@@ -20,6 +20,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path == "/player_api.php":
             ok = q.get("username") == UTIL and q.get("password") == SENHA; a = q.get("action", "")
             anota("API", a or "login", "ok" if ok else "recusado")
+            # Conta encerrada: igual aos servidores de verdade, que respondem 404 (arquivo criado pelo robô).
+            if os.path.exists("conta_encerrada"): anota("ENCERRADA", a or "login"); return self.corpo(b'{"error":"User not found"}', cod=404)
             if not ok: return self.corpo(b'{"user_info":{"auth":0}}')
             cat = [{"category_id": "1", "category_name": "ABERTOS"}, {"category_id": "2", "category_name": "ESPORTES"}]
             r = {"": {"user_info": {"username": UTIL, "auth": 1, "status": "Active", "exp_date": "4102444800", "active_cons": "0", "max_connections": "2"},

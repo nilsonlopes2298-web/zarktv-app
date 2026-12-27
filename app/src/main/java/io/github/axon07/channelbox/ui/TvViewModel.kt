@@ -1241,6 +1241,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
      * em uso em outro aparelho, vencida ou bloqueada. Null quando a conta está normal.
      */
     private suspend fun zarkAvisoConta(): String? = runCatching {
+        conferirLogo = true
         val pl = settings.value?.playlists?.firstOrNull { it.enabled && it.xtUser.isNotBlank() } ?: return null
         val s = XtreamClient(c.http).situacao(XtreamClient.Login(pl.xtServer, pl.xtUser, pl.xtPass)) ?: return null
         val agora = System.currentTimeMillis()
@@ -2058,6 +2059,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     /** Conta vencida: o app bloqueia tudo e mostra como renovar. Guarda a data em que venceu (0 = sem data). */
     val zarkVencida = MutableStateFlow<Long?>(null)
     private var vigiaVencimento = false
+    private val recusa = ZarkConfig.ConfirmaRecusa()
+    /** O vídeo foi recusado: confere a conta no próximo minuto, sem esperar os 15. */
+    @Volatile private var conferirLogo = false
 
     /** Confere o vencimento sozinho: pela data guardada (a cada minuto, mesmo sem internet) e no servidor (a cada 15 min). */
     fun zarkVigiarVencimento() {
@@ -2068,7 +2072,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val exp = ZarkConfig.vencimentoSalvo(getApplication())
                 if (exp != null && exp < System.currentTimeMillis()) zarkVencida.value = exp
-                if (minutos % 15 == 0) zarkConferir(forcar = true)
+                else if (zarkVencida.value == null && ZarkConfig.encerrado(getApplication())) zarkVencida.value = ZarkConfig.ACESSO_ENCERRADO
+                val bloqueado = zarkVencida.value == ZarkConfig.ACESSO_ENCERRADO
+                if (minutos % 15 == 0 || recusa.confirmando || conferirLogo || (bloqueado && minutos % 2 == 0)) {
+                    conferirLogo = false
+                    zarkConferir(forcar = true)
+                }
                 minutos++
                 kotlinx.coroutines.delay(60_000)
             }
@@ -2090,7 +2099,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             val atual = XtreamClient.Login(p.xtServer, p.xtUser, p.xtPass).base
             // O DNS salvo primeiro; depois os outros do mesmo servidor.
             val dns = (listOf(atual) + grupo?.dns.orEmpty()).distinct()
-            when (val r = ZarkConfig.login(c.http, ZarkConfig.Server(p.name, dns), p.xtUser, p.xtPass)) {
+            val r = ZarkConfig.login(c.http, ZarkConfig.Server(p.name, dns), p.xtUser, p.xtPass)
+            // Trocou de conta enquanto conferia: a resposta é da conta antiga.
+            if (c.settings.current().playlists.none { it.id == p.id && it.xtUser == p.xtUser }) return@launch
+            // O servidor não aceita mais este usuário (teste encerrado, conta apagada): confirma e bloqueia.
+            if (recusa.registrar(r, player.tocando) && zarkVencida.value == null) {
+                ZarkConfig.marcarEncerrado(getApplication())
+                zarkVencida.value = ZarkConfig.ACESSO_ENCERRADO
+            }
+            when (r) {
                 is ZarkConfig.Login.Vencida -> {
                     ZarkConfig.salvarVencimento(getApplication(), r.expira ?: 1L)
                     zarkVencida.value = r.expira ?: 0L
@@ -2281,6 +2298,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         player.esquecer()
         zarkConta.value = null
         zarkVencida.value = null
+        recusa.zerar()
         ZarkConfig.salvarVencimento(getApplication(), null)
         zarkConferido = false
     }

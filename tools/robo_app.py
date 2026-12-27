@@ -93,4 +93,16 @@ for _ in range(8):
         time.sleep(4)
     foto("filme")
 time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abriu (informativo)")
+# Conta encerrada no servidor: tem que bloquear (e sobreviver a fechar e abrir); quando o servidor aceita de novo, liberar.
+def abre():
+    sh(f"am force-stop {PAC}"); time.sleep(2)
+    sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(12)
+abre(); ok &= diz(not acha(tela(), "Seu acesso terminou"), "conta boa não é bloqueada")
+open("conta_encerrada", "w").close(); t0 = time.time(); abre()
+ok &= diz(not acha(tela(), "Seu acesso terminou"), "não bloqueia na primeira recusa")
+ok &= diz(bool(espera("Seu acesso terminou", 240)), f"conta encerrada bloqueou em {int(time.time() - t0)} s"); foto("encerrada")
+abre(); ok &= diz(bool(espera("Seu acesso terminou", 25)), "continua bloqueada ao fechar e abrir")
+os.remove("conta_encerrada"); j = acha(tela(), "^Já paguei$")
+if j: toca(j[0])
+ok &= diz(bool(espera("Seu acesso terminou", 60, some=True)), "liberou quando o servidor aceitou de novo"); foto("liberada")
 diz(vivo(), "continua aberto no fim"); fim(0 if ok and vivo() else 1)

@@ -57,6 +57,38 @@ class ZarkLoginTest {
         assertEquals(ZarkConfig.Login.SenhaErrada, entrar(a.dns(), b.dns()))
     }
 
+    @Test fun `conta apagada responde 404 em todos`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setResponseCode(404).setBody("""{"error":"User not found"}""") }
+        assertEquals(ZarkConfig.Login.NaoEncontrada, entrar(a.dns(), b.dns(), "http://localhost:1"))
+    }
+
+    @Test fun `404 num DNS e aceito no outro entra normalmente`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setBody(ok) }
+        assertEquals(b.dns(), (entrar(a.dns(), b.dns()) as ZarkConfig.Login.Ok).dns)
+    }
+
+    @Test fun `servidor com defeito ou fora do ar nao vira conta recusada`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setResponseCode(502) }
+        assertEquals(ZarkConfig.Login.SemResposta, entrar(a.dns(), b.dns()))
+        assertEquals(ZarkConfig.Login.SemResposta, entrar(b.dns()))
+        assertEquals(ZarkConfig.Login.SemResposta, entrar("http://localhost:1"))
+    }
+
+    @Test fun `so bloqueia depois de 3 recusas seguidas e sem nada tocando`() {
+        val c = ZarkConfig.ConfirmaRecusa()
+        val nao = ZarkConfig.Login.NaoEncontrada
+        assertFalse(c.registrar(nao, false)); assertFalse(c.registrar(nao, false))
+        assertFalse(c.registrar(ZarkConfig.Login.SemResposta, false))
+        assertFalse(c.registrar(nao, false)); assertFalse(c.registrar(nao, false))
+        assertFalse(c.registrar(nao, true))
+        assertFalse(c.registrar(nao, false)); assertTrue(c.confirmando); assertFalse(c.registrar(nao, false))
+        assertTrue(c.registrar(nao, false))
+        assertFalse(c.registrar(ZarkConfig.Login.Ok("http://a", null, "Active"), false)); assertEquals(0, c.seguidas)
+    }
+
     @Test fun `lista vem do segundo endereco quando o primeiro falha ou vem quebrado`() {
         val lista = """{"servidores":[{"nome":"Uniplay","dns":["http://a.teste"]}]}"""
         val erro = servidor { MockResponse().setResponseCode(500) }
