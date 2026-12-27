@@ -65,12 +65,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: tv-android9, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 28, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: tv-android14, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: zarktv-android14-tv, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
           - { nome: zarkplay-android14-tv, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: mobile-celular, app: mobile, pacote: cfd.zarktvqx.mobile.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
-          - { nome: zarktv-celular, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
+          - { nome: zarkplay-android14-tv-b, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
+          - { nome: zarkplay-android9-tv, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 28, alvo: android-tv, arq: x86, perfil: tv_1080p }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
