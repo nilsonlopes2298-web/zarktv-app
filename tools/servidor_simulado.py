@@ -35,6 +35,7 @@ class H(http.server.BaseHTTPRequestHandler):
                  "get_vod_info": {"info": {"plot": "Filme de teste", "duration_secs": 120}, "movie_data": {"stream_id": 101, "name": "Filme Simulado 1", "container_extension": "mp4"}},
                  "get_short_epg": {"epg_listings": []}}.get(a, [])
             return self.corpo(json.dumps(r).encode())
+        if os.path.exists("conta_encerrada"): anota("ENCERRADA", "video"); return self.corpo(b"", cod=404)
         if u.path == "/xmltv.php": return self.corpo(b'<?xml version="1.0"?><tv></tv>', "text/xml")
         if u.path.startswith(("/live/", f"/{UTIL}/")) or u.path.endswith(".ts"):
             if SENHA not in u.path: return self.corpo(b"", cod=403)
@@ -44,7 +45,7 @@ class H(http.server.BaseHTTPRequestHandler):
             n, passo, prox = 0, 188 * 700, 5
             with open("canal.ts", "rb") as f:
                 taxa = os.path.getsize("canal.ts") / 180 * 1.3
-                while (b := f.read(passo)):
+                while not os.path.exists("conta_encerrada") and (b := f.read(passo)):
                     self.wfile.write(b); n += len(b)
                     if n > 2_000_000: time.sleep(len(b) / taxa)
                     if n // 100_000 >= prox: anota("CANAL_BYTES", u.path, n); prox = n // 100_000 + 5

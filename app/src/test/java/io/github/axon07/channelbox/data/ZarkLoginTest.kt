@@ -80,13 +80,21 @@ class ZarkLoginTest {
     @Test fun `so bloqueia depois de 3 recusas seguidas e sem nada tocando`() {
         val c = ZarkConfig.ConfirmaRecusa()
         val nao = ZarkConfig.Login.NaoEncontrada
-        assertFalse(c.registrar(nao, false)); assertFalse(c.registrar(nao, false))
-        assertFalse(c.registrar(ZarkConfig.Login.SemResposta, false))
-        assertFalse(c.registrar(nao, false)); assertFalse(c.registrar(nao, false))
-        assertFalse(c.registrar(nao, true))
-        assertFalse(c.registrar(nao, false)); assertTrue(c.confirmando); assertFalse(c.registrar(nao, false))
-        assertTrue(c.registrar(nao, false))
-        assertFalse(c.registrar(ZarkConfig.Login.Ok("http://a", null, "Active"), false)); assertEquals(0, c.seguidas)
+        var min = 0L
+        fun passa(r: ZarkConfig.Login, tocando: Boolean = false) = c.registrar(r, tocando, ++min * 60_000)
+        assertFalse(passa(nao)); assertFalse(passa(nao))
+        assertFalse(passa(ZarkConfig.Login.SemResposta))
+        assertFalse(passa(nao)); assertFalse(passa(nao))
+        assertFalse(passa(nao, tocando = true))
+        assertFalse(passa(nao)); assertTrue(c.confirmando); assertFalse(passa(nao))
+        assertTrue(passa(nao))
+        assertFalse(passa(ZarkConfig.Login.Ok("http://a", null, "Active"))); assertEquals(0, c.seguidas)
+    }
+
+    @Test fun `conferencias juntas contam uma vez so`() {
+        val c = ZarkConfig.ConfirmaRecusa()
+        repeat(5) { assertFalse(c.registrar(ZarkConfig.Login.NaoEncontrada, false, 1_000L + it)) }
+        assertEquals(1, c.seguidas)
     }
 
     @Test fun `lista vem do segundo endereco quando o primeiro falha ou vem quebrado`() {

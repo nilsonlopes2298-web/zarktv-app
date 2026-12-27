@@ -304,10 +304,13 @@ object ZarkConfig {
     class ConfirmaRecusa(private val vezes: Int = 3) {
         var seguidas = 0
             private set
+        private var ultima = 0L
         val confirmando get() = seguidas in 1 until vezes
         /** true = pode bloquear. */
-        fun registrar(r: Login, tocando: Boolean): Boolean {
-            seguidas = if ((r == Login.SenhaErrada || r == Login.NaoEncontrada) && !tocando) seguidas + 1 else 0
+        fun registrar(r: Login, tocando: Boolean, agora: Long = System.nanoTime() / 1_000_000): Boolean {
+            if ((r != Login.SenhaErrada && r != Login.NaoEncontrada) || tocando) seguidas = 0
+            // Duas conferências quase juntas (ao abrir o app, "Já paguei") valem uma só.
+            else if (seguidas == 0 || agora - ultima >= 45_000) { seguidas++; ultima = agora }
             return seguidas >= vezes
         }
         fun zerar() { seguidas = 0 }
