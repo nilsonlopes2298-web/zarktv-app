@@ -707,6 +707,16 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     /** Busca aberta pela lupa da tela inicial: Voltar retorna para lá e nenhum canal toca atrás. */
     var buscaDeInicio by remember { mutableStateOf(false) }
 
+    val telaView = androidx.compose.ui.platform.LocalView.current
+    /** Fecha o teclado se ele estiver aberto (true = estava). No celular/tablet o Voltar saía da busca direto. */
+    fun fecharTeclado(): Boolean {
+        val aberto = androidx.core.view.ViewCompat.getRootWindowInsets(telaView)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        if (aberto) (telaView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+            ?.hideSoftInputFromWindow(telaView.windowToken, 0)
+        return aberto
+    }
+
     fun openSearch() {
         buscaDeInicio = false
         mode = Mode.SEARCH
@@ -1715,7 +1725,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             Mode.PROFILE -> mode = Mode.HOME
             Mode.AJUSTES -> mode = ajustesVolta
             Mode.LIVE -> mode = Mode.HOME
-            Mode.SEARCH -> if (ZarkPlay.ativo || buscaDeInicio) mode = Mode.HOME else openGroups(tile = 5)
+            Mode.SEARCH -> if (buscaDeInicio && fecharTeclado()) Unit else if (ZarkPlay.ativo || buscaDeInicio) mode = Mode.HOME else openGroups(tile = 5)
             Mode.ORGANISE -> mode = organiseReturn
             Mode.VOD -> when {
                 previewPergunta != null -> {
