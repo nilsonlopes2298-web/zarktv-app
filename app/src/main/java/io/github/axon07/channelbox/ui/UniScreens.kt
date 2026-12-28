@@ -2220,7 +2220,8 @@ private fun CatalogoCel(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BuscaCel(vm: TvViewModel, soCanais: Boolean, onOpen: (VodEntity) -> Unit, onCanal: (ChannelEntity) -> Unit, onFechar: () -> Unit) {
-    androidx.activity.compose.BackHandler { onFechar() }
+    val telaBusca = androidx.compose.ui.platform.LocalView.current
+    androidx.activity.compose.BackHandler { if (!telaBusca.fecharTeclado()) onFechar() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("zarktv", android.content.Context.MODE_PRIVATE) }
     var texto by remember { mutableStateOf("") }

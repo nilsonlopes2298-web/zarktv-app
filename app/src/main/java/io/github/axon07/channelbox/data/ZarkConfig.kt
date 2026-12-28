@@ -52,10 +52,10 @@ object ZarkConfig {
         .callTimeout(16, TimeUnit.SECONDS)
         .build()
 
-    private fun get(http: OkHttpClient, url: String, ua: String? = null): String? = runCatching {
+    private fun get(http: OkHttpClient, url: String, ua: String? = null, aoFalhar: (Int) -> Unit = {}): String? = runCatching {
         val req = Request.Builder().url(url).apply { if (ua != null) header("User-Agent", ua) }.build()
         quick(http).newCall(req).execute().use { r ->
-            if (r.isSuccessful) r.body?.string() else null
+            if (r.isSuccessful) r.body?.string() else { aoFalhar(r.code); null }
         }
     }.getOrNull()
 
@@ -190,6 +190,11 @@ object ZarkConfig {
         /** Entrou: [dns] é o que respondeu; [expira] em milissegundos (null = sem vencimento). */
         data class Ok(val dns: String, val expira: Long?, val status: String) : Login
         object SenhaErrada : Login
+        /**
+         * O servidor está no ar, mas não acha este usuário (HTTP 404). É assim que Club, Uniplay, Five e Live
+         * respondem para conta apagada, teste encerrado ou senha errada: nenhum deles diz "senha errada".
+         */
+        object NaoEncontrada : Login
         object SemResposta : Login
         /** Usuário e senha certos, mas a conta venceu. */
         data class Vencida(val expira: Long?) : Login
@@ -204,7 +209,7 @@ object ZarkConfig {
 
     /** Guarda o vencimento para bloquear o app mesmo sem internet quando a data passar. */
     fun salvarVencimento(c: Context, expira: Long?) =
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("conta_expira", expira ?: 0L).apply()
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("conta_expira", expira ?: 0L).remove("acesso_encerrado").apply()
     fun vencimentoSalvo(c: Context): Long? =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("conta_expira", 0L).takeIf { it > 0 }
 
@@ -214,8 +219,12 @@ object ZarkConfig {
         val base = XtreamClient.Login(dns, user, pass).base
         val u = URLEncoder.encode(user.trim(), "UTF-8")
         val p = URLEncoder.encode(pass.trim(), "UTF-8")
-        val txt = get(http, "$base/player_api.php?username=$u&password=$p", ua)
-            ?.takeIf { it.contains("user_info") || it.trim().startsWith("{") } ?: return null
+        var falha: Login? = null
+        val txt = get(http, "$base/player_api.php?username=$u&password=$p", ua) { codigo ->
+            // 404 = usuário não existe neste servidor; qualquer outro erro = problema do servidor.
+            falha = if (codigo == 404) Login.NaoEncontrada else Login.SemResposta
+        }
+            ?.takeIf { it.contains("user_info") || it.trim().startsWith("{") } ?: return falha
         val info = runCatching { (Json.parseToJsonElement(txt) as? JsonObject)?.get("user_info") as? JsonObject }.getOrNull()
         val auth = (info?.get("auth") as? JsonPrimitive)?.content
         val exp = (info?.get("exp_date") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 }?.times(1000)
@@ -237,6 +246,8 @@ object ZarkConfig {
      */
     suspend fun login(http: OkHttpClient, server: Server, user: String, pass: String): Login = withContext(Dispatchers.IO) {
         var wrong = false
+        var naoAchou = false   // algum DNS respondeu "não existe" (404)
+        var comErro = false    // algum DNS respondeu com outro erro: aí não dá para afirmar nada da conta
         val dnsLista = server.dns.distinct()
         for (rodada in listOf(listOf<String?>(null), IDENTIDADES.drop(1))) {
             val r = kotlinx.coroutines.coroutineScope {
@@ -264,6 +275,8 @@ object ZarkConfig {
                         is Login.Ok -> { oks[i] = x; if (prazo == Long.MAX_VALUE) prazo = System.currentTimeMillis() + 2_500 }
                         is Login.Vencida -> if (vencida == null) vencida = x
                         Login.SenhaErrada -> wrong = true
+                        Login.NaoEncontrada -> naoAchou = true
+                        Login.SemResposta -> comErro = true
                         else -> {}
                     }
                     // Já tem um OK e todos os que vêm antes dele na lista já responderam: é esse.
@@ -274,8 +287,40 @@ object ZarkConfig {
             if (r != null) return@withContext r
             if (wrong) break // o servidor respondeu e recusou: não adianta trocar a identificação
         }
-        if (wrong) Login.SenhaErrada else Login.SemResposta
+        when {
+            wrong -> Login.SenhaErrada
+            naoAchou && !comErro -> Login.NaoEncontrada
+            else -> Login.SemResposta
+        }
     }
+
+    /** Valor de "conta vencida" quando o servidor não aceita mais o usuário (sem data de vencimento conhecida). */
+    const val ACESSO_ENCERRADO = -1L
+
+    /**
+     * Confirma que o servidor não aceita mais a conta antes de bloquear: 3 conferências seguidas (1 por minuto),
+     * sem nada tocando. Uma falha do servidor ou da internet no meio zera a contagem.
+     */
+    class ConfirmaRecusa(private val vezes: Int = 3) {
+        var seguidas = 0
+            private set
+        private var ultima = 0L
+        val confirmando get() = seguidas in 1 until vezes
+        /** true = pode bloquear. */
+        fun registrar(r: Login, tocando: Boolean, agora: Long = System.nanoTime() / 1_000_000): Boolean {
+            if ((r != Login.SenhaErrada && r != Login.NaoEncontrada) || tocando) seguidas = 0
+            // Duas conferências quase juntas (ao abrir o app, "Já paguei") valem uma só.
+            else if (seguidas == 0 || agora - ultima >= 45_000) { seguidas++; ultima = agora }
+            return seguidas >= vezes
+        }
+        fun zerar() { seguidas = 0 }
+    }
+
+    /** Lembra o bloqueio para a próxima abertura do app (some quando o servidor volta a aceitar a conta). */
+    fun marcarEncerrado(c: Context) =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("acesso_encerrado", true).apply()
+    fun encerrado(c: Context): Boolean =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("acesso_encerrado", false)
 
     /**
      * Servidor automático: testa usuário e senha em todos os servidores do painel ao mesmo tempo

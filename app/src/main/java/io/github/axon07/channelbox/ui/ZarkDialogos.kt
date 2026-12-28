@@ -210,11 +210,13 @@ fun TelaVencida(
         ) {
             MarcaPequena()
             Spacer(Modifier.height(18.dp))
-            Text("Sua conta venceu", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            val encerrado = venceuEm == io.github.axon07.channelbox.data.ZarkConfig.ACESSO_ENCERRADO
+            Text(if (encerrado) "Seu acesso terminou" else "Sua conta venceu", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             val quando = if (venceuEm != null && venceuEm > 1) " em " + io.github.axon07.channelbox.data.ZarkConfig.dataBr(venceuEm) else ""
             Text(
-                "A conta $usuario venceu$quando. Renove para voltar a assistir canais, filmes e séries.",
+                if (encerrado) "O acesso $usuario não está mais ativo neste servidor. Assine para voltar a assistir ou fale com o suporte."
+                else "A conta $usuario venceu$quando. Renove para voltar a assistir canais, filmes e séries.",
                 color = Color(0xCCFFFFFF), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 22.sp,
             )
             Spacer(Modifier.height(24.dp))

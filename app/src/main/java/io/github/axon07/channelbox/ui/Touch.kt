@@ -50,6 +50,15 @@ fun Modifier.tapAt(onTap: (Float) -> Unit): Modifier = composed {
     }
 }
 
+/** Fecha o teclado se ele estiver aberto (true = estava). No celular/tablet o Voltar saía da busca direto. */
+fun android.view.View.fecharTeclado(): Boolean {
+    val aberto = androidx.core.view.ViewCompat.getRootWindowInsets(this)
+        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+    if (aberto) (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+        ?.hideSoftInputFromWindow(windowToken, 0)
+    return aberto
+}
+
 fun Context.findActivity(): Activity? {
     var c: Context = this
     while (c is ContextWrapper) {
