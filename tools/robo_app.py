@@ -4,7 +4,7 @@ Uso: robo_app.py nome pacote registro_do_servidor     (sai com erro 1 se algo es
 import re, subprocess, sys, time, os
 import xml.etree.ElementTree as ET
 NOME, PAC, REG = sys.argv[1:4]
-USUARIO = "simulado" + re.sub("[^a-z0-9]", "", NOME) # conta própria: o painel avisa "em uso em outro aparelho" quando se repete
+USUARIO = "simulado" + re.sub("[^a-z0-9]", "", NOME) + os.environ.get("GITHUB_RUN_ID", "")[-5:] # conta própria: o painel avisa "em uso em outro aparelho" quando se repete
 OUT = "resultado"; os.makedirs(OUT, exist_ok=True); passo = 0; linhas = []
 def adb(*a, bruto=False, t=60):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout
@@ -117,9 +117,8 @@ if NOME.startswith(("tv-", "zarktv-")):
         if e: toca(e[0])
         elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
         escreve("Simula"); time.sleep(4)
-        # Fecha o teclado (no celular ele cobre as séries; ESC não basta lá).
+        # Fecha o teclado.
         if teclado(): sh("input keyevent 111"); time.sleep(2)
-        if teclado() and "celular" in NOME: sh("input keyevent 4"); time.sleep(2)
         ns = foto("busca-resultado")
         if acha(ns, r"^S.ries \(1\)"): break
         print(f"busca, tentativa {vez}: na tela:", [n["t"] for n in ns if n["t"]][:40], "janela:", sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
@@ -129,14 +128,21 @@ if NOME.startswith(("tv-", "zarktv-")):
     ok &= diz(bool(acha(ns, r"^S.ries \(1\)")), "a lupa achou a série")
     s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
     if c or s:
-        n = s[0] if s else dict(c[0], y=c[0]["y"] - 210); sh(f"input tap {n['x'] - n['w'] // 2 + 100} {n['y'] + 120}") # no alto da capa: embaixo fica a barra de gestos do celular
-        time.sleep(8); ns = foto("serie-ficha")
-        if not acha(ns, "Temporada 1"): print("ficha: na tela:", [n["t"] for n in ns if n["t"]][:30], "teclado:", teclado(), flush=True); ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
+        for vez in (1, 2, 3):
+            if "celular" in NOME: sh("input swipe 1200 700 1200 350 500"); time.sleep(3) # tira a capa de perto da barra de gestos
+            ns = foto("busca-serie"); c = acha(ns, "^Serie Simulada$"); s = acha(ns, r"^S.ries \(1\)")
+            if c or s: # o nome aparece no meio da capa e embaixo dela
+                n = min(c, key=lambda n: n["y"]) if c else dict(x=s[0]["x"], y=s[0]["y"] + 120)
+                print(f"série, toque {vez} em", n["x"], n["y"], flush=True); toca(n)
+            time.sleep(8); ns = foto("serie-ficha")
+            if acha(ns, "Temporada 1"): break
+            print("ficha: na tela:", [n["t"] for n in ns if n["t"]][:30], sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
+        ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
         adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
         if a: toca(a[0])
         time.sleep(30); foto("serie-tocando"); time.sleep(50)
         ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
-        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
+        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
         ok &= diz(not m, f"série com o servidor mudo por 55 s: {len(m)} travada(s)")
         for _ in range(4):
             if acha(tela(), r"^Filmes \(4\)"): break

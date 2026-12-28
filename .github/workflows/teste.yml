@@ -80,7 +80,9 @@ jobs:
           E="-c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p -g 50 -b:v 1200k -c:a aac -ar 48000 -ac 2 -b:a 96k"
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=f=440 -t 180 $E -f mpegts canal.ts
           ffmpeg -loglevel error -f lavfi -i testsrc=s=1280x720:r=25 -f lavfi -i sine=f=300 -t 120 $E -movflags +faststart filme.mp4
-          ls -la canal.ts filme.mp4
+          # Série "HD": 4 Mbps de verdade (com ruído), para a rede não esconder a falta de buffer.
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25,noise=alls=25:allf=t -f lavfi -i sine=f=300 -t 150 -c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p -g 50 -b:v 4000k -maxrate 4000k -bufsize 4000k -c:a aac -ar 48000 -ac 2 -b:a 96k -movflags +faststart serie.mp4
+          ls -la canal.ts filme.mp4 serie.mp4
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}

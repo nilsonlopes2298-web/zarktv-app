@@ -51,7 +51,8 @@ class H(http.server.BaseHTTPRequestHandler):
             return
         serie = u.path.startswith("/series/")
         if u.path.startswith("/movie/") or serie:
-            tam = os.path.getsize("filme.mp4"); ini, fim = 0, tam - 1; faixa = self.headers.get("Range")
+            arq = "serie.mp4" if serie and os.path.exists("serie.mp4") else "filme.mp4"
+            tam = os.path.getsize(arq); ini, fim = 0, tam - 1; faixa = self.headers.get("Range")
             if faixa:
                 a, _, b = faixa.split("=")[1].partition("-"); ini = int(a or 0); fim = int(b) if b else fim
             anota("SERIE" if serie else "FILME", u.path, faixa or "-")
@@ -60,7 +61,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if faixa: self.send_header("Content-Range", f"bytes {ini}-{fim}/{tam}")
             self.end_headers()
             if self.command == "HEAD": return
-            with open("filme.mp4", "rb") as f:
+            with open(arq, "rb") as f:
                 f.seek(ini); r = fim - ini + 1
                 while r > 0 and (b := f.read(min(65536, r))):
                     # Série: servidor instável. 15 s bom, depois 55 s mudo. Quem guarda só 40 s de vídeo trava aqui.
