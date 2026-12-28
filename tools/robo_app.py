@@ -110,7 +110,7 @@ time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abri
 def toca_serie(ns):
     """Na ficha da série: toca o episódio com o servidor mudo por 56 s no meio."""
     global ok
-    adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)") or acha(ns, "Episodio 1")
+    adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)") or acha(ns, "^1$")
     if a: toca(a[0])
     time.sleep(30); foto("serie-tocando"); time.sleep(80)
     ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
