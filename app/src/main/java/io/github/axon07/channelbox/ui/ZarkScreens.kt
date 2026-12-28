@@ -193,7 +193,7 @@ fun ZarkLoginScreen(
                 }
                 ZarkConfig.Login.SenhaErrada -> erro =
                     "Usuário ou senha incorretos no servidor ${server.name}. Confira a senha e se escolheu o servidor certo (ele vem na mensagem do seu acesso)."
-                ZarkConfig.Login.SemResposta -> erro =
+                ZarkConfig.Login.NaoEncontrada, ZarkConfig.Login.SemResposta -> erro =
                     "O servidor ${server.name} não respondeu. Verifique sua internet ou fale com o suporte."
             }
         }

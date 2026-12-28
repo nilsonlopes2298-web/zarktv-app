@@ -21,6 +21,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path == "/player_api.php":
             ok = q.get("username", "").startswith(UTIL) and q.get("password") == SENHA; a = q.get("action", "")
             anota("API", a or "login", "ok" if ok else "recusado")
+            # Conta encerrada: igual aos servidores de verdade, que respondem 404 (arquivo criado pelo robô).
+            if os.path.exists("conta_encerrada"): anota("ENCERRADA", a or "login"); return self.corpo(b'{"error":"User not found"}', cod=404)
             if not ok: return self.corpo(b'{"user_info":{"auth":0}}')
             cat = [{"category_id": "1", "category_name": "ABERTOS"}, {"category_id": "2", "category_name": "ESPORTES"}]
             r = {"": {"user_info": {"username": q.get("username"), "auth": 1, "status": "Active", "exp_date": "4102444800", "active_cons": "0", "max_connections": "2"},
@@ -35,6 +37,7 @@ class H(http.server.BaseHTTPRequestHandler):
                  "get_series_info": {"info": {"name": "Serie Simulada", "plot": "Série de teste"}, "episodes": {"1": [{"id": str(300 + i), "episode_num": i, "title": f"Episodio {i}", "season": 1, "container_extension": "mp4", "info": {}} for i in range(1, 4)]}},
                  "get_short_epg": {"epg_listings": []}}.get(a, [])
             return self.corpo(json.dumps(r).encode())
+        if os.path.exists("conta_encerrada"): anota("ENCERRADA", "video"); return self.corpo(b"", cod=404)
         if u.path == "/xmltv.php": return self.corpo(b'<?xml version="1.0"?><tv></tv>', "text/xml")
         if u.path.startswith(("/live/", f"/{UTIL}/")) or u.path.endswith(".ts"):
             if SENHA not in u.path: return self.corpo(b"", cod=403)
@@ -44,7 +47,7 @@ class H(http.server.BaseHTTPRequestHandler):
             n, passo, prox = 0, 188 * 700, 5
             with open("canal.ts", "rb") as f:
                 taxa = os.path.getsize("canal.ts") / 180 * 1.3
-                while (b := f.read(passo)):
+                while not os.path.exists("conta_encerrada") and (b := f.read(passo)):
                     self.wfile.write(b); n += len(b)
                     if n > 2_000_000: time.sleep(len(b) / taxa)
                     if n // 100_000 >= prox: anota("CANAL_BYTES", u.path, n); prox = n // 100_000 + 5

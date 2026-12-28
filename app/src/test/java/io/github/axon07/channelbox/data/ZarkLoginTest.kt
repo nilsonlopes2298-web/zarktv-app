@@ -57,6 +57,46 @@ class ZarkLoginTest {
         assertEquals(ZarkConfig.Login.SenhaErrada, entrar(a.dns(), b.dns()))
     }
 
+    @Test fun `conta apagada responde 404 em todos`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setResponseCode(404).setBody("""{"error":"User not found"}""") }
+        assertEquals(ZarkConfig.Login.NaoEncontrada, entrar(a.dns(), b.dns(), "http://localhost:1"))
+    }
+
+    @Test fun `404 num DNS e aceito no outro entra normalmente`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setBody(ok) }
+        assertEquals(b.dns(), (entrar(a.dns(), b.dns()) as ZarkConfig.Login.Ok).dns)
+    }
+
+    @Test fun `servidor com defeito ou fora do ar nao vira conta recusada`() {
+        val a = servidor { MockResponse().setResponseCode(404) }
+        val b = servidor { MockResponse().setResponseCode(502) }
+        assertEquals(ZarkConfig.Login.SemResposta, entrar(a.dns(), b.dns()))
+        assertEquals(ZarkConfig.Login.SemResposta, entrar(b.dns()))
+        assertEquals(ZarkConfig.Login.SemResposta, entrar("http://localhost:1"))
+    }
+
+    @Test fun `so bloqueia depois de 3 recusas seguidas e sem nada tocando`() {
+        val c = ZarkConfig.ConfirmaRecusa()
+        val nao = ZarkConfig.Login.NaoEncontrada
+        var min = 0L
+        fun passa(r: ZarkConfig.Login, tocando: Boolean = false) = c.registrar(r, tocando, ++min * 60_000)
+        assertFalse(passa(nao)); assertFalse(passa(nao))
+        assertFalse(passa(ZarkConfig.Login.SemResposta))
+        assertFalse(passa(nao)); assertFalse(passa(nao))
+        assertFalse(passa(nao, tocando = true))
+        assertFalse(passa(nao)); assertTrue(c.confirmando); assertFalse(passa(nao))
+        assertTrue(passa(nao))
+        assertFalse(passa(ZarkConfig.Login.Ok("http://a", null, "Active"))); assertEquals(0, c.seguidas)
+    }
+
+    @Test fun `conferencias juntas contam uma vez so`() {
+        val c = ZarkConfig.ConfirmaRecusa()
+        repeat(5) { assertFalse(c.registrar(ZarkConfig.Login.NaoEncontrada, false, 1_000L + it)) }
+        assertEquals(1, c.seguidas)
+    }
+
     @Test fun `lista vem do segundo endereco quando o primeiro falha ou vem quebrado`() {
         val lista = """{"servidores":[{"nome":"Uniplay","dns":["http://a.teste"]}]}"""
         val erro = servidor { MockResponse().setResponseCode(500) }

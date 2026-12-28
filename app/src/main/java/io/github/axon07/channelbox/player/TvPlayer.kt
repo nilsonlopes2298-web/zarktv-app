@@ -267,7 +267,7 @@ class TvPlayer(
 
     val exo: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setBandwidthMeter(bandwidthMeter)
-        .setLoadControl(if (options.buffer == "medium" || options.buffer.isBlank()) BufferAutomatico(vod = { VOD_REFORCADO && onDemand }) { velocidadeMBs() } else loadControl(options.buffer))
+        .setLoadControl(if (options.buffer == "medium" || options.buffer.isBlank()) BufferAutomatico(vod = { onDemand }) { velocidadeMBs() } else loadControl(options.buffer))
         .build()
         .apply {
             // ZarkTV: registro do que o player recebe (formato, codec, erros) para diagnosticar canais que não abrem.
@@ -681,7 +681,7 @@ class TvPlayer(
             handler.post { failed("o servidor não respondeu") }
             return
         }
-        if (!isLive && VOD_REFORCADO && error.errorCode in 4000..4999) {
+        if (!isLive && error.errorCode in 4000..4999) {
             recuperarDecodificador(error)
             return
         }
@@ -1164,8 +1164,6 @@ class TvPlayer(
     }
 
     companion object {
-        /** Filmes/séries com mais vídeo guardado e recuperação do decodificador: só no ZarkTV (não muda ZarkPlay nem Mobile). */
-        private val VOD_REFORCADO = io.github.axon07.channelbox.BuildConfig.PRODUTO == "zarktv" && !io.github.axon07.channelbox.system.Aparelho.soCelular
         private const val MAX_FALHAS_DECODIFICADOR = 4
         /** Canais ao vivo no motor clássico (ExoPlayer 2.13, o do XCIPTV) em todos os aparelhos. */
         @Volatile var MOTOR_CLASSICO = true

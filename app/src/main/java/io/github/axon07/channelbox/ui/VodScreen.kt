@@ -222,7 +222,9 @@ private fun LibraryScreen(
         // Search needs 2+ letters; Room re-runs the query as new titles are saved during a reload.
         val q = b.query.trim().takeIf { it.length >= 2 }.orEmpty()
         // ZarkTV: sem busca, lê só os primeiros 400 títulos (rápido em TV box e tablet).
-        (if (q.isNotEmpty()) vm.vodItems(b.kind, b.category, q) else vm.vodCategoria(b.kind, b.category, 400))
+        // A busca procura nos dois: primeiro o tipo desta tela, depois o outro (antes, em Filmes, série nunca aparecia).
+        val outro = if (b.kind == VodKind.MOVIE) VodKind.SERIES else VodKind.MOVIE
+        (if (q.isNotEmpty()) kotlinx.coroutines.flow.combine(vm.vodItems(b.kind, b.category, q), vm.vodItems(outro, null, q)) { x, y -> x + y } else vm.vodCategoria(b.kind, b.category, 400))
             .conflate()
             .collect { b.items = it }
     }
@@ -284,8 +286,10 @@ private fun LibraryScreen(
         // ---- Right: posters ----
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 24.dp, start = 24.dp, end = 16.dp)) {
             val items = b.items
-            val heading = (if (movies) "Filmes > " else "Séries > ") + when {
-                b.query.isNotBlank() -> "Busca: “${b.query.trim()}”"
+            val nSeries = items.orEmpty().count { it.kind == VodKind.SERIES }
+            val heading = if (b.query.isNotBlank())
+                "Busca: “${b.query.trim()}”" + if (items.isNullOrEmpty() || b.query.trim().length < 2) "" else " · Filmes (${items.size - nSeries}) · Séries ($nSeries)"
+            else (if (movies) "Filmes > " else "Séries > ") + when {
                 b.category == VOD_CONTINUE -> "Continuar assistindo"
                 b.category == VOD_FAVORITOS -> "Meus favoritos"
                 b.category == null -> "Todos"

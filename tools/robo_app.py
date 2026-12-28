@@ -107,6 +107,41 @@ for _ in range(8):
         time.sleep(4)
     foto("filme")
 time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abriu (informativo)")
+def toca_serie(ns):
+    """Na ficha da série: toca o episódio com o servidor mudo por 56 s no meio."""
+    global ok
+    adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)") or acha(ns, "Episodio 1")
+    if a: toca(a[0])
+    time.sleep(30); foto("serie-tocando"); time.sleep(80)
+    ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
+    ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); print(adb("logcat", "-d", "-s", "ZarkTeste")[-1500:]); foto("serie-servidor-voltou")
+    ok &= diz(not m, f"série com o servidor mudo por 56 s: {len(m)} travada(s)")
+def reabre():
+    sh(f"am force-stop {PAC}"); time.sleep(2)
+    sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
+def teclado(): return "mInputShown=true" in sh("dumpsys input_method")
+def fecha_teclado():
+    if teclado(): sh("input keyevent " + ("4" if "celular" in NOME else "111")); time.sleep(3)
+# ZarkPlay (busca dentro de Filmes) e Mobile (campo no alto da tela): também têm que achar a série.
+if NOME.startswith(("zarkplay", "mobile")):
+    for vez in (1, 2, 3):
+        reabre()
+        for _ in range(4):
+            ns = tela(); c = acha(ns, "^Pesquisar pelo t.tulo$") if NOME.startswith("mobile") else ([n for n in ns if "Edit" in n["c"]] or acha(ns, "^Buscar$"))
+            if c: break
+            m = acha(ns, "^blocos$") or acha(ns, "^filmes$") or acha(ns, "^(in.cio|explorar)$")
+            if m: toca(m[-1]); time.sleep(4)
+        if c:
+            n = c[0]; toca(n if NOME.startswith("mobile") or "Edit" in n["c"] else dict(n, y=n["y"] + int(2.4 * n["h"]))); time.sleep(3)
+        escreve("Simula"); time.sleep(4); fecha_teclado(); ns = foto("busca-resultado")
+        if acha(ns, r"S.ries \(1\)"): break
+        print(f"busca, tentativa {vez}: na tela:", [n["t"] for n in ns if n["t"]][:40], flush=True)
+    ok &= diz(bool(acha(ns, r"Filmes \(4\)")) and bool(acha(ns, r"S.ries \(1\)")), "a busca achou filmes e série")
+    s = acha(ns, "^Serie Simulada$")
+    if s: toca(min(s, key=lambda n: n["y"])); time.sleep(8)
+    ns = foto("serie-ficha"); print("ficha:", [n["t"] for n in ns if n["t"]][:30], flush=True)
+    ok &= diz(bool(s) and bool(acha(ns, "Temporada|Epis")) and not acha(ns, "Simula$"), "a série abriu com os episódios")
+    toca_serie(ns)
 # Lupa da tela inicial (só ZarkTV e ZarkTV TV): tem que achar filmes E séries, e a série abrir sem travar.
 if NOME.startswith(("tv-", "zarktv-")):
     sh(f"am force-stop {PAC}"); time.sleep(2)
@@ -143,16 +178,23 @@ if NOME.startswith(("tv-", "zarktv-")):
             if acha(ns, "Temporada 1"): break
             print("ficha: na tela:", [n["t"] for n in ns if n["t"]][:30], sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
         ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
-        adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
-        if a: toca(a[0])
-        time.sleep(30); foto("serie-tocando"); time.sleep(80)
-        ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
-        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); print(adb("logcat", "-d", "-s", "ZarkTeste")[-1500:]); foto("serie-servidor-voltou")
-        ok &= diz(not m, f"série com o servidor mudo por 56 s: {len(m)} travada(s)")
+        toca_serie(ns)
         for _ in range(4):
             if acha(tela(), r"^Filmes \(4\)"): break
             sh("input keyevent 4"); time.sleep(3)
         ok &= diz(bool(acha(tela(), r"^Filmes \(4\)")), "Voltar da série retorna para a busca")
         sh("input keyevent 4"); time.sleep(3); ns = foto("busca-voltou")
         ok &= diz(vivo() and not acha(ns, r"^Filmes \(4\)"), "Voltar da busca retorna para o início")
+# Conta encerrada no servidor: tem que bloquear (e sobreviver a fechar e abrir); quando o servidor aceita de novo, liberar.
+def abre():
+    sh(f"am force-stop {PAC}"); time.sleep(2)
+    sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(12)
+abre(); ok &= diz(not acha(tela(), "Seu acesso terminou"), "conta boa não é bloqueada")
+open("conta_encerrada", "w").close(); t0 = time.time(); abre()
+ok &= diz(not acha(tela(), "Seu acesso terminou"), "não bloqueia na primeira recusa")
+ok &= diz(bool(espera("Seu acesso terminou", 240)), f"conta encerrada bloqueou em {int(time.time() - t0)} s"); foto("encerrada")
+abre(); ok &= diz(bool(espera("Seu acesso terminou", 25)), "continua bloqueada ao fechar e abrir")
+os.remove("conta_encerrada"); j = acha(tela(), "^Já paguei$")
+if j: toca(j[0])
+ok &= diz(bool(espera("Seu acesso terminou", 60, some=True)), "liberou quando o servidor aceitou de novo"); foto("liberada")
 diz(vivo(), "continua aberto no fim"); fim(0 if ok and vivo() else 1)
