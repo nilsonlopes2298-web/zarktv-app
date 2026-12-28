@@ -4,6 +4,7 @@ Uso: robo_app.py nome pacote registro_do_servidor     (sai com erro 1 se algo es
 import re, subprocess, sys, time, os
 import xml.etree.ElementTree as ET
 NOME, PAC, REG = sys.argv[1:4]
+USUARIO = "simulado" + re.sub("[^a-z0-9]", "", NOME) + os.environ.get("GITHUB_RUN_ID", "")[-5:] # conta própria: o painel avisa "em uso em outro aparelho" quando se repete
 OUT = "resultado"; os.makedirs(OUT, exist_ok=True); passo = 0; linhas = []
 def adb(*a, bruto=False, t=60):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout
@@ -34,6 +35,10 @@ def espera(rx, seg, some=False):
         time.sleep(2)
     return None
 def toca(n): sh(f"input tap {n['x']} {n['y']}"); time.sleep(2)
+def escreve(txt):
+    """Letra por letra: digitando de uma vez o emulador perde letras."""
+    for l in txt: sh(f"input text {l}"); time.sleep(0.2)
+    time.sleep(1)
 def vivo(): return sh(f"pidof {PAC}").strip() != ""
 def registro(rx): 
     try: return [l for l in open(REG) if re.search(rx, l)]
@@ -46,6 +51,10 @@ def fim(cod):
 adb("logcat", "-c"); sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
 if not vivo(): sh(f"monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
 if not diz(vivo(), "abriu"): foto("nao-abriu"); fim(1)
+w = acha(tela(), r"^Wait$") # "a tela inicial do celular não responde": aviso do emulador, não do app
+if w:
+    toca(w[0])
+    if not acha(tela(), r"^Entrar$"): sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1"); time.sleep(10)
 espera(r"^Entrar$", 40); ns = foto("login")
 def digita(rotulo, texto):
     """Toca no campo (caixa de texto, dica ou logo abaixo do rótulo) e digita."""
@@ -56,10 +65,15 @@ def digita(rotulo, texto):
     elif dica: toca(dica[0])
     elif rot: n = rot[0]; sh(f"input tap {n['x'] + 60} {n['y'] + 2 * n['h'] + 3}"); time.sleep(2)
     else: return False
-    sh(f"input text {texto}"); time.sleep(1); foto("digitou-" + rotulo[:3].lower())
+    escreve(texto); foto("digitou-" + rotulo[:3].lower())
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     return True
-diz(digita("Usuário", "simulado"), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
+def tenta(rotulo, texto):
+    for _ in range(3):
+        if digita(rotulo, texto): return True
+        time.sleep(8)
+    return False
+diz(tenta("Usuário", USUARIO), "digitou o usuário"); diz(tenta("Senha", "senha123"), "digitou a senha"); foto("preenchido")
 a = acha(tela(), r"^Simulado$")
 if a: toca(a[0])
 a = acha(tela(), r"^Entrar$")
@@ -93,4 +107,52 @@ for _ in range(8):
         time.sleep(4)
     foto("filme")
 time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abriu (informativo)")
+# Lupa da tela inicial (só ZarkTV e ZarkTV TV): tem que achar filmes E séries, e a série abrir sem travar.
+if NOME.startswith(("tv-", "zarktv-")):
+    sh(f"am force-stop {PAC}"); time.sleep(2)
+    sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
+    foto("busca-inicio")
+    def teclado(): return "mInputShown=true" in sh("dumpsys input_method")
+    for vez in (1, 2, 3):
+        larg = max([n["x"] + n["w"] // 2 for n in tela()] or [0])
+        # Os ícones do topo não têm texto: a lupa é o primeiro botão quadrado da esquerda para a direita.
+        q = sorted([n for n in tela() if not n["t"] and n["y"] < 260 and 60 <= n["w"] <= 130 and abs(n["w"] - n["h"]) <= 6 and n["x"] > larg * 0.25], key=lambda n: n["x"])
+        if q and not acha(tela(), "^Buscar$"): toca(q[0]); time.sleep(3)
+        ns = foto("busca-aberta"); e = [n for n in ns if "Edit" in n["c"]]; d = acha(ns, "Filme, s.rie, canal")
+        if e: toca(e[0])
+        elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
+        escreve("Simula"); time.sleep(4)
+        # Fecha o teclado.
+        if teclado(): sh("input keyevent " + ("4" if "celular" in NOME else "111")); time.sleep(3)
+        ns = foto("busca-resultado")
+        if acha(ns, r"^S.ries \(1\)"): break
+        print(f"busca, tentativa {vez}: na tela:", [n["t"] for n in ns if n["t"]][:40], "janela:", sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
+        sh(f"am force-stop {PAC}"); time.sleep(2)
+        sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
+    ok &= diz(bool(acha(ns, r"^Filmes \(4\)")), "a lupa achou os filmes")
+    ok &= diz(bool(acha(ns, r"^S.ries \(1\)")), "a lupa achou a série")
+    s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
+    if c or s:
+        for vez in (1, 2, 3):
+            if "celular" in NOME: print("teclado:", teclado(), re.findall(r"mFrame=\S+|mHasSurface=\S+|isOnScreen=\S+|isVisible=\S+", sh("dumpsys window InputMethod"))[:6]); print("foco:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").strip(), flush=True); sh("input swipe 1200 480 1200 130 500"); time.sleep(3) # tira a capa de perto da barra de gestos
+            ns = foto("busca-serie"); c = acha(ns, "^Serie Simulada$"); s = acha(ns, r"^S.ries \(1\)")
+            if c or s: # o nome aparece no meio da capa e embaixo dela
+                n = min(c, key=lambda n: n["y"]) if c else dict(x=s[0]["x"], y=s[0]["y"] + 120)
+                print(f"série, toque {vez} em", n["x"], n["y"], flush=True); toca(n)
+            time.sleep(8); ns = foto("serie-ficha")
+            if acha(ns, "Temporada 1"): break
+            print("ficha: na tela:", [n["t"] for n in ns if n["t"]][:30], sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
+        ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
+        adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
+        if a: toca(a[0])
+        time.sleep(30); foto("serie-tocando"); time.sleep(80)
+        ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
+        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); print(adb("logcat", "-d", "-s", "ZarkTeste")[-1500:]); foto("serie-servidor-voltou")
+        ok &= diz(not m, f"série com o servidor mudo por 56 s: {len(m)} travada(s)")
+        for _ in range(4):
+            if acha(tela(), r"^Filmes \(4\)"): break
+            sh("input keyevent 4"); time.sleep(3)
+        ok &= diz(bool(acha(tela(), r"^Filmes \(4\)")), "Voltar da série retorna para a busca")
+        sh("input keyevent 4"); time.sleep(3); ns = foto("busca-voltou")
+        ok &= diz(vivo() and not acha(ns, r"^Filmes \(4\)"), "Voltar da busca retorna para o início")
 diz(vivo(), "continua aberto no fim"); fim(0 if ok and vivo() else 1)

@@ -1396,6 +1396,10 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         ZarkPrefs.setFaixa(ctx, showId ?: item.id, if (tipo == androidx.media3.common.C.TRACK_TYPE_AUDIO) "a" else "t", valor)
     }
 
+    /** Nome do filme/episódio tocando agora, para o relatório de erros não culpar o último canal assistido. */
+    private fun tituloVod(): String? = playingVod?.first?.takeIf { !player.isLive }
+        ?.let { if (it.kind == VodKind.EPISODE && it.season > 0) "${it.title} (T${it.season}E${it.episode})" else it.title }
+
     /** Remembers how far into the current movie/episode you got (cleared once it's nearly finished). */
     fun saveVodProgress() {
         val (item, showId) = playingVod ?: return
@@ -1485,7 +1489,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         // Relatório de erros para o painel: quem (usuário), em qual servidor e o que estava assistindo.
         io.github.axon07.channelbox.player.ZarkRelatorio.contexto = {
             val pl = settings.value?.playlists?.firstOrNull { it.enabled }
-            mapOf("usuario" to pl?.xtUser, "servidor" to pl?.name, "canal" to current.value?.name)
+            mapOf("usuario" to pl?.xtUser, "servidor" to pl?.name, "canal" to (tituloVod() ?: current.value?.name))
         }
         // ZarkTV: enquanto um filme/episódio toca, guarda a posição a cada 15 s (mesmo que o app feche de repente).
         viewModelScope.launch {

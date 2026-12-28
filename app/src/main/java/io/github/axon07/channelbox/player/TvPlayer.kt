@@ -129,7 +129,7 @@ class TvPlayer(
     val jaTocou: Boolean get() = confirmed
     private var retries = 0
     private var widevineL3 = false
-    private var onDemand = false
+    @Volatile private var onDemand = false
 
     /** False while a recording or catch-up programme is playing. */
     val isLive: Boolean get() = !onDemand
@@ -267,7 +267,7 @@ class TvPlayer(
 
     val exo: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setBandwidthMeter(bandwidthMeter)
-        .setLoadControl(if (options.buffer == "medium" || options.buffer.isBlank()) BufferAutomatico { velocidadeMBs() } else loadControl(options.buffer))
+        .setLoadControl(if (options.buffer == "medium" || options.buffer.isBlank()) BufferAutomatico(vod = { VOD_REFORCADO && onDemand }) { velocidadeMBs() } else loadControl(options.buffer))
         .build()
         .apply {
             // ZarkTV: registro do que o player recebe (formato, codec, erros) para diagnosticar canais que não abrem.
@@ -430,6 +430,8 @@ class TvPlayer(
     private fun open(stream: StreamSpec, onDemand: Boolean, startAt: Long = 0) {
         ZarkDiag.iniciar(context)
         ZarkDiag.abrindo(aoVivo = !onDemand)
+        if (onDemand) ZarkDiag.detalheVod = ::detalheVideo
+        falhasDecodificador = 0
         startPosition = startAt.coerceAtLeast(0)
         handler.removeCallbacksAndMessages(null)
         // Let go of the previous stream first: on one-connection accounts the provider refuses the
@@ -679,6 +681,10 @@ class TvPlayer(
             handler.post { failed("o servidor não respondeu") }
             return
         }
+        if (!isLive && VOD_REFORCADO && error.errorCode in 4000..4999) {
+            recuperarDecodificador(error)
+            return
+        }
         if (!isLive) {
             _status.value = PlayerStatus.Error("Can't play this (${describe(error)})")
             if (!confirmed && attempt < candidates.lastIndex) {
@@ -748,6 +754,41 @@ class TvPlayer(
             return
         }
         failed(describe(error))
+    }
+
+    /** Vezes seguidas que o decodificador do aparelho falhou neste filme/episódio. */
+    private var falhasDecodificador = 0
+
+    /**
+     * ZarkTV: o arquivo chegou, mas o decodificador do aparelho falhou. Trocar endereço, extensão ou identificação
+     * não resolve (era o que fazia uma série levar 40 s para abrir): solta o decodificador e abre de novo o mesmo
+     * arquivo, no mesmo ponto. Até 1080p, na 2ª falha experimenta o outro decodificador (aparelho ↔ software).
+     */
+    private fun recuperarDecodificador(error: PlaybackException) {
+        falhasDecodificador++
+        val atual = spec
+        val formato = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat ?: exo.videoFormat
+        android.util.Log.w("ZarkPlayer", "decodificador falhou (${error.errorCodeName}, ${formato?.sampleMimeType} ${formato?.height}p), vez $falhasDecodificador")
+        if (falhasDecodificador > MAX_FALHAS_DECODIFICADOR) {
+            val qual = listOfNotNull(codecName(formato?.sampleMimeType), formato?.height?.takeIf { it > 0 }?.let { "${it}p" }).joinToString(" ")
+            _status.value = PlayerStatus.Error("Este aparelho não conseguiu tocar este vídeo" + (if (qual.isBlank()) "" else " ($qual)") + ". Tente outra versão do título.")
+            return
+        }
+        if (confirmed) startPosition = exo.currentPosition.coerceAtLeast(0)
+        if (falhasDecodificador == 2 && (formato?.height ?: 0) in 1..1088) trocarDecodificador = !trocarDecodificador
+        _status.value = PlayerStatus.Buffering
+        handler.removeCallbacksAndMessages(null)
+        exo.stop()
+        handler.postDelayed({ if (atual != null && spec === atual) start() }, 500L * falhasDecodificador)
+    }
+
+    /** Ex.: "H.265 2160p · 0.6 MB/s". */
+    private fun detalheVideo(): String {
+        val f = exo.videoFormat
+        return listOfNotNull(
+            listOfNotNull(codecName(f?.sampleMimeType), f?.height?.takeIf { it > 0 }?.let { "${it}p" }).joinToString(" ").ifBlank { null },
+            String.format(Locale.US, "%.1f MB/s", velocidadeMBs()),
+        ).joinToString(" · ")
     }
 
     /** What went wrong, in words. For HTTP errors: the server's status code and what it usually means. */
@@ -1123,6 +1164,9 @@ class TvPlayer(
     }
 
     companion object {
+        /** Filmes/séries com mais vídeo guardado e recuperação do decodificador: só no ZarkTV (não muda ZarkPlay nem Mobile). */
+        private val VOD_REFORCADO = io.github.axon07.channelbox.BuildConfig.PRODUTO == "zarktv" && !io.github.axon07.channelbox.system.Aparelho.soCelular
+        private const val MAX_FALHAS_DECODIFICADOR = 4
         /** Canais ao vivo no motor clássico (ExoPlayer 2.13, o do XCIPTV) em todos os aparelhos. */
         @Volatile var MOTOR_CLASSICO = true
         /**
@@ -1244,20 +1288,38 @@ private val LEVE get() = io.github.axon07.channelbox.ui.ZarkLeve.ativo
 private val AMAZON = android.os.Build.MANUFACTURER.equals("Amazon", ignoreCase = true)
 
 private class BufferAutomatico(
+    private val vod: () -> Boolean = { false },
+    private val alocador: androidx.media3.exoplayer.upstream.DefaultAllocator =
+        androidx.media3.exoplayer.upstream.DefaultAllocator(true, androidx.media3.common.C.DEFAULT_BUFFER_SEGMENT_SIZE),
     private val velocidade: () -> Double,
 ) : androidx.media3.exoplayer.DefaultLoadControl(
-    androidx.media3.exoplayer.upstream.DefaultAllocator(true, androidx.media3.common.C.DEFAULT_BUFFER_SEGMENT_SIZE),
+    alocador,
     if (LEVE) 12_000 else 15_000, if (LEVE) 30_000 else 40_000, 2_500, 5_000,
     androidx.media3.common.C.LENGTH_UNSET, true, 0, false,
 ) {
+    private var anotado = 0L
+    private val tetoVod = BufferVod.teto(Runtime.getRuntime().maxMemory())
+
+    /** Filme/série: não para nos 40 s; segue guardando enquanto couber na memória. Nunca guarda menos que antes. */
+    override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
+        val padrao = super.shouldContinueLoading(parameters)
+        val mais = padrao || (vod() && BufferVod.podeGuardarMais(parameters.bufferedDurationUs / 1000, alocador.totalBytesAllocated.toLong(), tetoVod))
+        if (io.github.axon07.channelbox.BuildConfig.TESTE && vod() && System.nanoTime() - anotado > 5_000_000_000L) {
+            anotado = System.nanoTime()
+            android.util.Log.w("ZarkTeste", "guardado ${parameters.bufferedDurationUs / 1_000_000} s, ${alocador.totalBytesAllocated shr 20} MB de ${tetoVod shr 20} MB, baixando=$mais")
+        }
+        return mais
+    }
+
     override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
         val mbs = runCatching { velocidade() }.getOrDefault(0.0)
-        val alvoMs = when {
+        val baseMs = when {
             mbs <= 0.0 -> 2_500L // ainda sem medição
             mbs < 0.7 -> 5_000L  // internet fraca: estável
             mbs < 2.0 -> 2_500L  // equilibrado
             else -> 1_200L       // internet boa: rápido
         }.let { if (AMAZON) maxOf(it, 4_000L) else it } * (if (parameters.rebuffering) 2 else 1)
+        val alvoMs = if (parameters.rebuffering && vod()) maxOf(baseMs, BufferVod.VOLTA_MS) else baseMs
         val guardadoMs = parameters.bufferedDurationUs / 1000 / parameters.playbackSpeed.coerceAtLeast(0.1f).toDouble()
         // Buffer cheio (o controle padrão parou de baixar) também libera, para não travar esperando.
         return guardadoMs >= alvoMs || (super.shouldStartPlayback(parameters) && guardadoMs >= alvoMs / 2)
