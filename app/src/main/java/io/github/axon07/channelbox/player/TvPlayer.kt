@@ -1307,13 +1307,13 @@ private class BufferAutomatico(
 
     override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
         val mbs = runCatching { velocidade() }.getOrDefault(0.0)
-        val alvoMs = when {
+        val baseMs = when {
             mbs <= 0.0 -> 2_500L // ainda sem medição
             mbs < 0.7 -> 5_000L  // internet fraca: estável
             mbs < 2.0 -> 2_500L  // equilibrado
             else -> 1_200L       // internet boa: rápido
         }.let { if (AMAZON) maxOf(it, 4_000L) else it } * (if (parameters.rebuffering) 2 else 1)
-            .let { if (parameters.rebuffering && vod()) maxOf(it, BufferVod.VOLTA_MS) else it }
+        val alvoMs = if (parameters.rebuffering && vod()) maxOf(baseMs, BufferVod.VOLTA_MS) else baseMs
         val guardadoMs = parameters.bufferedDurationUs / 1000 / parameters.playbackSpeed.coerceAtLeast(0.1f).toDouble()
         // Buffer cheio (o controle padrão parou de baixar) também libera, para não travar esperando.
         return guardadoMs >= alvoMs || (super.shouldStartPlayback(parameters) && guardadoMs >= alvoMs / 2)
