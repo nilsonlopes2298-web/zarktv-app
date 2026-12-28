@@ -106,22 +106,32 @@ time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abri
 if NOME.startswith(("tv-", "zarktv-")):
     sh(f"am force-stop {PAC}"); time.sleep(2)
     sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
-    foto("busca-inicio"); larg = max([n["x"] + n["w"] // 2 for n in tela()] or [0])
-    # Os ícones do topo não têm texto: a lupa é o primeiro botão quadrado da esquerda para a direita.
-    q = sorted([n for n in tela() if not n["t"] and n["y"] < 260 and 60 <= n["w"] <= 130 and abs(n["w"] - n["h"]) <= 6 and n["x"] > larg * 0.25], key=lambda n: n["x"])
-    if q: toca(q[0]); time.sleep(3)
-    ns = foto("busca-aberta"); e = [n for n in ns if "Edit" in n["c"]]; d = acha(ns, "Filme, s.rie, canal")
-    if e: toca(e[0])
-    elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
-    escreve("Simula"); time.sleep(4)
-    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
-    ns = foto("busca-resultado")
+    foto("busca-inicio")
+    def teclado(): return "mInputShown=true" in sh("dumpsys input_method")
+    for vez in (1, 2, 3):
+        larg = max([n["x"] + n["w"] // 2 for n in tela()] or [0])
+        # Os ícones do topo não têm texto: a lupa é o primeiro botão quadrado da esquerda para a direita.
+        q = sorted([n for n in tela() if not n["t"] and n["y"] < 260 and 60 <= n["w"] <= 130 and abs(n["w"] - n["h"]) <= 6 and n["x"] > larg * 0.25], key=lambda n: n["x"])
+        if q and not acha(tela(), "^Buscar$"): toca(q[0]); time.sleep(3)
+        ns = foto("busca-aberta"); e = [n for n in ns if "Edit" in n["c"]]; d = acha(ns, "Filme, s.rie, canal")
+        if e: toca(e[0])
+        elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
+        escreve("Simula"); time.sleep(4)
+        # Fecha o teclado (no celular ele cobre as séries; ESC não basta lá).
+        if teclado(): sh("input keyevent 111"); time.sleep(2)
+        if teclado() and "celular" in NOME: sh("input keyevent 4"); time.sleep(2)
+        ns = foto("busca-resultado")
+        if acha(ns, r"^S.ries \(1\)"): break
+        print(f"busca, tentativa {vez}: na tela:", [n["t"] for n in ns if n["t"]][:40], "janela:", sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
+        sh(f"am force-stop {PAC}"); time.sleep(2)
+        sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
     ok &= diz(bool(acha(ns, r"^Filmes \(4\)")), "a lupa achou os filmes")
     ok &= diz(bool(acha(ns, r"^S.ries \(1\)")), "a lupa achou a série")
     s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
     if c or s:
         n = s[0] if s else dict(c[0], y=c[0]["y"] - 210); sh(f"input tap {n['x'] - n['w'] // 2 + 100} {n['y'] + 120}") # no alto da capa: embaixo fica a barra de gestos do celular
-        time.sleep(8); ns = foto("serie-ficha"); ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
+        time.sleep(8); ns = foto("serie-ficha")
+        if not acha(ns, "Temporada 1"): print("ficha: na tela:", [n["t"] for n in ns if n["t"]][:30], "teclado:", teclado(), flush=True); ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
         adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
         if a: toca(a[0])
         time.sleep(30); foto("serie-tocando"); time.sleep(50)
