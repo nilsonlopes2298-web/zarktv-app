@@ -4,6 +4,7 @@ Uso: robo_app.py nome pacote registro_do_servidor     (sai com erro 1 se algo es
 import re, subprocess, sys, time, os
 import xml.etree.ElementTree as ET
 NOME, PAC, REG = sys.argv[1:4]
+USUARIO = "simulado" + re.sub("[^a-z0-9]", "", NOME) # conta própria: o painel avisa "em uso em outro aparelho" quando se repete
 OUT = "resultado"; os.makedirs(OUT, exist_ok=True); passo = 0; linhas = []
 def adb(*a, bruto=False, t=60):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout
@@ -67,7 +68,7 @@ def digita(rotulo, texto):
     escreve(texto); foto("digitou-" + rotulo[:3].lower())
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     return True
-diz(digita("Usuário", "simulado"), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
+diz(digita("Usuário", USUARIO), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
 a = acha(tela(), r"^Simulado$")
 if a: toca(a[0])
 a = acha(tela(), r"^Entrar$")
@@ -119,14 +120,13 @@ if NOME.startswith(("tv-", "zarktv-")):
     ok &= diz(bool(acha(ns, r"^S.ries \(1\)")), "a lupa achou a série")
     s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
     if c or s:
-        if c: toca(c[0])
-        else: n = s[0]; sh(f"input tap {n['x'] - n['w'] // 2 + 100} {n['y'] + 200}")
+        n = s[0] if s else dict(c[0], y=c[0]["y"] - 210); sh(f"input tap {n['x'] - n['w'] // 2 + 100} {n['y'] + 120}") # no alto da capa: embaixo fica a barra de gestos do celular
         time.sleep(8); ns = foto("serie-ficha"); ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
         adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
         if a: toca(a[0])
         time.sleep(30); foto("serie-tocando"); time.sleep(50)
         ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
-        m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
+        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
         ok &= diz(not m, f"série com o servidor mudo por 55 s: {len(m)} travada(s)")
         for _ in range(4):
             if acha(tela(), r"^Filmes \(4\)"): break

@@ -19,11 +19,11 @@ class H(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError): self.close_connection = True
     def rota(self, u, q):
         if u.path == "/player_api.php":
-            ok = q.get("username") == UTIL and q.get("password") == SENHA; a = q.get("action", "")
+            ok = q.get("username", "").startswith(UTIL) and q.get("password") == SENHA; a = q.get("action", "")
             anota("API", a or "login", "ok" if ok else "recusado")
             if not ok: return self.corpo(b'{"user_info":{"auth":0}}')
             cat = [{"category_id": "1", "category_name": "ABERTOS"}, {"category_id": "2", "category_name": "ESPORTES"}]
-            r = {"": {"user_info": {"username": UTIL, "auth": 1, "status": "Active", "exp_date": "4102444800", "active_cons": "0", "max_connections": "2"},
+            r = {"": {"user_info": {"username": q.get("username"), "auth": 1, "status": "Active", "exp_date": "4102444800", "active_cons": "0", "max_connections": "2"},
                       "server_info": {"url": "10.0.2.2", "port": str(PORTA), "server_protocol": "http", "timezone": "America/Fortaleza"}},
                  "get_live_categories": cat,
                  "get_live_streams": [{"num": i, "name": f"Canal Simulado {i}", "stream_type": "live", "stream_id": i, "stream_icon": "", "epg_channel_id": None, "category_id": "1" if i < 4 else "2", "tv_archive": 0} for i in range(1, 7)],
