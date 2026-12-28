@@ -704,7 +704,27 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
     val tileLive = rowCount + 6
     val guideSearch = remember { GuideSearchState() }
 
+    /** Busca aberta pela lupa da tela inicial: Voltar retorna para lá e nenhum canal toca atrás. */
+    var buscaDeInicio by remember { mutableStateOf(false) }
+
     fun openSearch() {
+        buscaDeInicio = false
+        mode = Mode.SEARCH
+    }
+
+    /** ZarkTV: a lupa da tela inicial procura em tudo (filmes, séries e canais). Antes abria só os Filmes. */
+    fun buscarDoInicio() {
+        if (ZarkPlay.ativo) {
+            vodBrowser.open(VodKind.MOVIE)
+            vodDeInicio = false
+            vodDaBusca = false
+            vodBrowser.voltarInicio = null
+            mode = Mode.VOD
+            return
+        }
+        guideSearch.query = ""
+        guideSearch.results = null
+        buscaDeInicio = true
         mode = Mode.SEARCH
     }
     // The shortcut rail, top to bottom (matches GroupsPanel).
@@ -1531,7 +1551,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             Mode.HOME -> if (tutorialVisto && !ZarkLayout.leve.value && (!ZarkPlay.ativo || zpJogos) && (Aba.temPrevia(homeTab) || (homeTab == Aba.JOGOS && jogoAberto != null && !jogoEsperando(jogoAberto!!)))) vm.leaveLibrary() else { vm.enterLibrary(); if (ZarkPlay.ativo) vm.limparVod() }
             Mode.PLAYBACK, Mode.UPDATE -> Unit
             // ZarkPlay (XCIPTV): busca não toca nada; lista de canais e guia só tocam quando escolher o canal.
-            Mode.SEARCH -> if (ZarkPlay.ativo) vm.enterLibrary() else vm.leaveLibrary()
+            Mode.SEARCH -> if (ZarkPlay.ativo || buscaDeInicio) vm.enterLibrary() else vm.leaveLibrary()
             Mode.LIVE -> if (ZarkPlay.ativo) vm.liberarAoVivo(tocarAtual = true) else vm.leaveLibrary()
             Mode.GUIDE -> if (ZarkPlay.ativo) vm.liberarAoVivo() else vm.leaveLibrary()
             // Audio & subtitles opened from a movie, episode or recording is still part of playback.
@@ -1695,7 +1715,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             Mode.PROFILE -> mode = Mode.HOME
             Mode.AJUSTES -> mode = ajustesVolta
             Mode.LIVE -> mode = Mode.HOME
-            Mode.SEARCH -> if (ZarkPlay.ativo) mode = Mode.HOME else openGroups(tile = 5)
+            Mode.SEARCH -> if (ZarkPlay.ativo || buscaDeInicio) mode = Mode.HOME else openGroups(tile = 5)
             Mode.ORGANISE -> mode = organiseReturn
             Mode.VOD -> when {
                 previewPergunta != null -> {
@@ -2140,6 +2160,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
             }
             Mode.SEARCH -> GuideSearchScreen(
                 state = guideSearch,
+                titulosPrimeiro = buscaDeInicio,
                 vm = vm,
                 onOpenVod = { item ->
                     vodBrowser.open(item.kind)
@@ -2391,13 +2412,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                             vm.showToast("Atualizando canais, filmes e séries…")
                         }
                     },
-                    onBuscar = {
-                        vodBrowser.open(VodKind.MOVIE)
-                        vodDeInicio = false
-                        vodDaBusca = false
-                        vodBrowser.voltarInicio = null
-                        mode = Mode.VOD
-                    },
+                    onBuscar = { buscarDoInicio() },
                     onPerfil = { mode = Mode.PROFILE },
                     onAjustes = { ajustesVolta = Mode.HOME; mode = Mode.AJUSTES },
                 )
@@ -2491,13 +2506,7 @@ private fun TvAppContent(vm: TvViewModel, settings: AppSettings) {
                         vodBrowser.voltarInicio = null
                         mode = Mode.VOD
                     },
-                    onSearch = {
-                        vodBrowser.open(VodKind.MOVIE)
-                        vodDeInicio = false
-                        vodDaBusca = false
-                        vodBrowser.voltarInicio = null
-                        mode = Mode.VOD
-                    },
+                    onSearch = { buscarDoInicio() },
                     onHistory = {
                         vodBrowser.open(VodKind.MOVIE)
                         vodBrowser.category = VOD_CONTINUE

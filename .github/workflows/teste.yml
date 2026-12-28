@@ -4,7 +4,7 @@ name: APK de teste (correções)
 # Sai na versão "teste" do GitHub; não mexe em "latest", "mobile" nem "beta" (o que os clientes usam).
 on:
   push:
-    branches: [teste-correcoes]
+    branches: [teste-correcoes, correcao-busca-lentidao]
   workflow_dispatch:
 
 permissions:
@@ -93,6 +93,8 @@ jobs:
           arch: ${{ matrix.arq }}
           profile: ${{ matrix.perfil }}
           disable-animations: false
+          # swiftshader derruba o emulador do Android 14 na tela inicial do ZarkPlay; swangle não.
+          emulator-options: -no-window -gpu ${{ matrix.alvo == 'android-tv' && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: bash tools/testa_completo.sh ${{ matrix.nome }} novo/${{ matrix.app }}.apk ${{ matrix.pacote }}
       - uses: actions/upload-artifact@v4
         if: always()

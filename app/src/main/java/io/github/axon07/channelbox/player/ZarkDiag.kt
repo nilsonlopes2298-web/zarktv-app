@@ -24,6 +24,12 @@ object ZarkDiag {
     private var travouEm = 0L
     private var tipoAtual = "canal"
 
+    /** Formato, resolução e velocidade do filme/série tocando (preenchido pelo TvPlayer; nunca o endereço). */
+    var detalheVod: () -> String = { "" }
+    private fun ondeFoi(): String =
+        if (tipoAtual == "canal") "canal ao vivo"
+        else "filme/série" + runCatching { detalheVod() }.getOrDefault("").let { if (it.isBlank()) "" else " · $it" }
+
     /** Últimas aberturas (ms), mais recentes no fim. */
     private val aberturas = ArrayDeque<Long>()
 
@@ -51,7 +57,7 @@ object ZarkDiag {
             while (aberturas.size > MAX) aberturas.removeFirst()
             prefs?.edit()?.putString("aberturas", aberturas.joinToString(","))?.apply()
             // Demorou demais para abrir: vai para o relatório do painel (com o tempo).
-            if (ms > 10_000) ZarkRelatorio.registrar("Abertura lenta", "${ms / 1000} s (${if (tipoAtual == "canal") "canal ao vivo" else "filme/série"})")
+            if (ms > 10_000) ZarkRelatorio.registrar("Abertura lenta", "${ms / 1000} s (${ondeFoi()})")
         }
         somar("aberturas_$tipoAtual")
     }
@@ -60,6 +66,7 @@ object ZarkDiag {
     fun travou() {
         if (!aberto || travouEm != 0L) return
         travouEm = SystemClock.elapsedRealtime()
+        if (io.github.axon07.channelbox.BuildConfig.TESTE) android.util.Log.w("ZarkTeste", "TRAVOU $tipoAtual")
         somar("travadas")
     }
 
@@ -70,7 +77,7 @@ object ZarkDiag {
         travouEm = 0L
         prefs?.let { p -> p.edit().putLong("travadas_ms", p.getLong("travadas_ms", 0L) + ms).apply() }
         // Travada de mais de 1,5 s vai para o relatório do painel (aparelho, canal, servidor e quanto durou).
-        if (ms > 1_500) ZarkRelatorio.registrar("Travada", "${ms / 100 / 10.0} s (${if (tipoAtual == "canal") "canal ao vivo" else "filme/série"})")
+        if (ms > 1_500) ZarkRelatorio.registrar("Travada", "${ms / 100 / 10.0} s (${ondeFoi()})")
     }
 
     /** Erro do player, agrupado por tipo (nunca guarda o endereço). */
@@ -93,7 +100,7 @@ object ZarkDiag {
             else -> e.errorCodeName
         }
         somar("erro|$tipo")
-        ZarkRelatorio.registrar(tipo, if (tipoAtual == "canal") "canal ao vivo" else "filme/série")
+        ZarkRelatorio.registrar(tipo, ondeFoi())
     }
 
     private fun somar(chave: String) {

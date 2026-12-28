@@ -93,4 +93,36 @@ for _ in range(8):
         time.sleep(4)
     foto("filme")
 time.sleep(12); foto("filme-tocando"); diz(bool(registro("FILME ")), "filme abriu (informativo)")
+# Lupa da tela inicial (só ZarkTV e ZarkTV TV): tem que achar filmes E séries, e a série abrir sem travar.
+if NOME.startswith(("tv-", "zarktv-")):
+    sh(f"am force-stop {PAC}"); time.sleep(2)
+    sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
+    foto("busca-inicio"); larg = max([n["x"] + n["w"] // 2 for n in tela()] or [0])
+    # Os ícones do topo não têm texto: a lupa é o primeiro botão quadrado da esquerda para a direita.
+    q = sorted([n for n in tela() if not n["t"] and n["y"] < 260 and 60 <= n["w"] <= 130 and abs(n["w"] - n["h"]) <= 6 and n["x"] > larg * 0.25], key=lambda n: n["x"])
+    if q: toca(q[0]); time.sleep(3)
+    ns = foto("busca-aberta"); e = [n for n in ns if "Edit" in n["c"]]; d = acha(ns, "Filme, s.rie, canal")
+    if e or d: toca((e or d)[0])
+    sh("input text Simula"); time.sleep(4)
+    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
+    ns = foto("busca-resultado")
+    ok &= diz(bool(acha(ns, r"^Filmes \(4\)")), "a lupa achou os filmes")
+    ok &= diz(bool(acha(ns, r"^S.ries \(1\)")), "a lupa achou a série")
+    s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
+    if c or s:
+        if c: toca(c[0])
+        else: n = s[0]; sh(f"input tap {n['x'] - n['w'] // 2 + 100} {n['y'] + 200}")
+        time.sleep(8); ns = foto("serie-ficha"); ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
+        adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
+        if a: toca(a[0])
+        time.sleep(30); foto("serie-tocando"); time.sleep(50)
+        ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
+        m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
+        ok &= diz(not m, f"série com o servidor mudo por 55 s: {len(m)} travada(s)")
+        for _ in range(4):
+            if acha(tela(), r"^Filmes \(4\)"): break
+            sh("input keyevent 4"); time.sleep(3)
+        ok &= diz(bool(acha(tela(), r"^Filmes \(4\)")), "Voltar da série retorna para a busca")
+        sh("input keyevent 4"); time.sleep(3); ns = foto("busca-voltou")
+        ok &= diz(vivo() and not acha(ns, r"^Filmes \(4\)"), "Voltar da busca retorna para o início")
 diz(vivo(), "continua aberto no fim"); fim(0 if ok and vivo() else 1)

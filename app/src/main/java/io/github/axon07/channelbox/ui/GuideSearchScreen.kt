@@ -64,6 +64,8 @@ fun GuideSearchScreen(
     onOpenVod: ((io.github.axon07.channelbox.data.VodEntity) -> Unit)? = null,
     /** ZarkTV: abre um canal encontrado pelo nome (null = não mostra canais). */
     onCanal: ((io.github.axon07.channelbox.data.ChannelEntity) -> Unit)? = null,
+    /** ZarkTV: filmes e séries antes dos canais (busca aberta pela tela inicial). */
+    titulosPrimeiro: Boolean = false,
 ) {
     // ZarkTV: busca única — canais, filmes e séries junto com a programação.
     val q2 = state.query.trim()
@@ -136,7 +138,7 @@ fun GuideSearchScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(bottom = 32.dp),
             ) {
-                if (canais.isNotEmpty()) {
+                if (!titulosPrimeiro && canais.isNotEmpty()) {
                     item { Secao("Canais (${canais.size})") }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
@@ -157,6 +159,14 @@ fun GuideSearchScreen(
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                             items(minOf(series.size, 40)) { i -> PosterTile(series[i], 110.dp, 160.dp) { onOpenVod?.invoke(series[i]) } }
+                        }
+                    }
+                }
+                if (titulosPrimeiro && canais.isNotEmpty()) {
+                    item { Secao("Canais (${canais.size})") }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            items(canais.size) { i -> CanalAchado(canais[i]) { onCanal?.invoke(canais[i]) } }
                         }
                     }
                 }
