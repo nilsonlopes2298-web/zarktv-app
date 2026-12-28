@@ -68,7 +68,12 @@ def digita(rotulo, texto):
     escreve(texto); foto("digitou-" + rotulo[:3].lower())
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     return True
-diz(digita("Usuário", USUARIO), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
+def tenta(rotulo, texto):
+    for _ in range(3):
+        if digita(rotulo, texto): return True
+        time.sleep(8)
+    return False
+diz(tenta("Usuário", USUARIO), "digitou o usuário"); diz(tenta("Senha", "senha123"), "digitou a senha"); foto("preenchido")
 a = acha(tela(), r"^Simulado$")
 if a: toca(a[0])
 a = acha(tela(), r"^Entrar$")
@@ -118,7 +123,7 @@ if NOME.startswith(("tv-", "zarktv-")):
         elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
         escreve("Simula"); time.sleep(4)
         # Fecha o teclado.
-        if teclado(): sh("input keyevent 111"); time.sleep(2)
+        if teclado(): sh("input keyevent " + ("4" if "celular" in NOME else "111")); time.sleep(3)
         ns = foto("busca-resultado")
         if acha(ns, r"^S.ries \(1\)"): break
         print(f"busca, tentativa {vez}: na tela:", [n["t"] for n in ns if n["t"]][:40], "janela:", sh("dumpsys window | grep mCurrentFocus").strip(), flush=True)
