@@ -34,6 +34,10 @@ def espera(rx, seg, some=False):
         time.sleep(2)
     return None
 def toca(n): sh(f"input tap {n['x']} {n['y']}"); time.sleep(2)
+def escreve(txt):
+    """Letra por letra: digitando de uma vez o emulador perde letras."""
+    for l in txt: sh(f"input text {l}"); time.sleep(0.2)
+    time.sleep(1)
 def vivo(): return sh(f"pidof {PAC}").strip() != ""
 def registro(rx): 
     try: return [l for l in open(REG) if re.search(rx, l)]
@@ -46,6 +50,10 @@ def fim(cod):
 adb("logcat", "-c"); sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1 || monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
 if not vivo(): sh(f"monkey -p {PAC} -c android.intent.category.LEANBACK_LAUNCHER 1"); time.sleep(20)
 if not diz(vivo(), "abriu"): foto("nao-abriu"); fim(1)
+w = acha(tela(), r"^Wait$") # "a tela inicial do celular não responde": aviso do emulador, não do app
+if w:
+    toca(w[0])
+    if not acha(tela(), r"^Entrar$"): sh(f"monkey -p {PAC} -c android.intent.category.LAUNCHER 1"); time.sleep(10)
 espera(r"^Entrar$", 40); ns = foto("login")
 def digita(rotulo, texto):
     """Toca no campo (caixa de texto, dica ou logo abaixo do rótulo) e digita."""
@@ -56,7 +64,7 @@ def digita(rotulo, texto):
     elif dica: toca(dica[0])
     elif rot: n = rot[0]; sh(f"input tap {n['x'] + 60} {n['y'] + 2 * n['h'] + 3}"); time.sleep(2)
     else: return False
-    sh(f"input text {texto}"); time.sleep(1); foto("digitou-" + rotulo[:3].lower())
+    escreve(texto); foto("digitou-" + rotulo[:3].lower())
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     return True
 diz(digita("Usuário", "simulado"), "digitou o usuário"); diz(digita("Senha", "senha123"), "digitou a senha"); foto("preenchido")
@@ -102,8 +110,9 @@ if NOME.startswith(("tv-", "zarktv-")):
     q = sorted([n for n in tela() if not n["t"] and n["y"] < 260 and 60 <= n["w"] <= 130 and abs(n["w"] - n["h"]) <= 6 and n["x"] > larg * 0.25], key=lambda n: n["x"])
     if q: toca(q[0]); time.sleep(3)
     ns = foto("busca-aberta"); e = [n for n in ns if "Edit" in n["c"]]; d = acha(ns, "Filme, s.rie, canal")
-    if e or d: toca((e or d)[0])
-    sh("input text Simula"); time.sleep(4)
+    if e: toca(e[0])
+    elif d: n = d[0]; sh(f"input tap {n['x']} {n['y'] + int(2.4 * n['h'])}"); time.sleep(3) # a caixa fica logo abaixo do rótulo
+    escreve("Simula"); time.sleep(4)
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(2)
     ns = foto("busca-resultado")
     ok &= diz(bool(acha(ns, r"^Filmes \(4\)")), "a lupa achou os filmes")
