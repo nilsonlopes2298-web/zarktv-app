@@ -90,7 +90,10 @@ fun GuideSearchScreen(
     }
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
+    val naTv = io.github.axon07.channelbox.system.Aparelho.ehTv(androidx.compose.ui.platform.LocalConfiguration.current)
     LaunchedEffect(Unit) {
+        // Celular/tablet: voltando de um título, mostra os resultados sem reabrir o teclado por cima.
+        if (titulosPrimeiro && !naTv && state.query.isNotBlank()) return@LaunchedEffect
         delay(60)
         runCatching { if (state.results.isNullOrEmpty()) field.requestFocus() else firstResult.requestFocus() }
     }

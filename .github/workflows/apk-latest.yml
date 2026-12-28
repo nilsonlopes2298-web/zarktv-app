@@ -62,8 +62,12 @@ jobs:
           elif [ "$TAG" = "beta" ]; then
             ./gradlew --no-daemon assembleUnicoRelease assembleTvRelease assembleMobileRelease assembleZarkplayRelease -PappVersionName="$VERSAO"
           else
-            # Produção: os três apps (atual, ZarkTV TV e ZarkTV Mobile) pedem atualização pela versão "latest".
-            ./gradlew --no-daemon assembleUnicoRelease assembleTvRelease assembleMobileRelease assembleZarkplayRelease -PappVersionName="$VERSAO"
+            # Produção: só os apps escritos em .github/publicar-apps.txt (unico tv mobile zarkplay).
+            # Os outros continuam com o APK e a versão que já estão publicados.
+            TAREFAS=""
+            for a in $(grep -v '^#' .github/publicar-apps.txt); do TAREFAS="$TAREFAS assemble${a^}Release"; done
+            [ -n "$TAREFAS" ] || { echo "Nenhum app em .github/publicar-apps.txt"; exit 1; }
+            ./gradlew --no-daemon $TAREFAS -PappVersionName="$VERSAO"
           fi
 
       # Trava: não publica APK com a tela quebrada pela otimização (aconteceu na 1.283 e na 1.285 de TV).
@@ -76,7 +80,7 @@ jobs:
         run: |
           NOTAS=$(git log -1 --pretty=%s | sed 's/"/\\"/g')
           publicar() { # $1 = versão do app (unico/tv/mobile), $2 = nome do APK, $3 = nome do json
-            APK=$(find "app/build/outputs/apk/$1/release" -name '*.apk' | head -1)
+            APK=$(find "app/build/outputs/apk/$1/release" -name '*.apk' 2>/dev/null | head -1 || true)
             [ -n "$APK" ] || return 0
             echo "APK $1: $APK -> $2"
             cp "$APK" "$2"
