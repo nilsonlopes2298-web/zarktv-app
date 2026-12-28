@@ -1297,12 +1297,18 @@ private class BufferAutomatico(
     if (LEVE) 12_000 else 15_000, if (LEVE) 30_000 else 40_000, 2_500, 5_000,
     androidx.media3.common.C.LENGTH_UNSET, true, 0, false,
 ) {
+    private var anotado = 0L
     private val tetoVod = BufferVod.teto(Runtime.getRuntime().maxMemory())
 
     /** Filme/série: não para nos 40 s; segue guardando enquanto couber na memória. Nunca guarda menos que antes. */
     override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
         val padrao = super.shouldContinueLoading(parameters)
-        return padrao || (vod() && BufferVod.podeGuardarMais(parameters.bufferedDurationUs / 1000, alocador.totalBytesAllocated.toLong(), tetoVod))
+        val mais = padrao || (vod() && BufferVod.podeGuardarMais(parameters.bufferedDurationUs / 1000, alocador.totalBytesAllocated.toLong(), tetoVod))
+        if (io.github.axon07.channelbox.BuildConfig.TESTE && vod() && System.nanoTime() - anotado > 5_000_000_000L) {
+            anotado = System.nanoTime()
+            android.util.Log.w("ZarkTeste", "guardado ${parameters.bufferedDurationUs / 1_000_000} s, ${alocador.totalBytesAllocated shr 20} MB de ${tetoVod shr 20} MB, baixando=$mais")
+        }
+        return mais
     }
 
     override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {

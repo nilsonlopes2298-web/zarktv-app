@@ -129,7 +129,7 @@ if NOME.startswith(("tv-", "zarktv-")):
     s = acha(ns, r"^S.ries \(1\)"); c = acha(ns, "^Serie Simulada$")
     if c or s:
         for vez in (1, 2, 3):
-            if "celular" in NOME: sh("input swipe 1200 700 1200 350 500"); time.sleep(3) # tira a capa de perto da barra de gestos
+            if "celular" in NOME: print("teclado:", teclado(), re.findall(r"mFrame=\S+|mHasSurface=\S+|isOnScreen=\S+|isVisible=\S+", sh("dumpsys window InputMethod"))[:6]); print("foco:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").strip(), flush=True); sh("input swipe 1200 480 1200 130 500"); time.sleep(3) # tira a capa de perto da barra de gestos
             ns = foto("busca-serie"); c = acha(ns, "^Serie Simulada$"); s = acha(ns, r"^S.ries \(1\)")
             if c or s: # o nome aparece no meio da capa e embaixo dela
                 n = min(c, key=lambda n: n["y"]) if c else dict(x=s[0]["x"], y=s[0]["y"] + 120)
@@ -140,10 +140,10 @@ if NOME.startswith(("tv-", "zarktv-")):
         ok &= diz(bool(acha(ns, "Temporada 1")), "a série abriu com os episódios")
         adb("logcat", "-c"); a = acha(ns, "^(assistir|tela cheia|continuar)")
         if a: toca(a[0])
-        time.sleep(30); foto("serie-tocando"); time.sleep(50)
+        time.sleep(30); foto("serie-tocando"); time.sleep(80)
         ok &= diz(bool(registro("^[0-9]+ SERIE ")), "o episódio abriu")
-        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); foto("serie-servidor-voltou")
-        ok &= diz(not m, f"série com o servidor mudo por 55 s: {len(m)} travada(s)")
+        ok &= diz(not acha(tela(), "em uso em outro aparelho"), "nada interrompeu o episódio"); print("servidor:", *registro("SERIE"), sep="\n  "); m = re.findall("TRAVOU filme", adb("logcat", "-d", "-s", "ZarkTeste")); print(adb("logcat", "-d", "-s", "ZarkTeste")[-1500:]); foto("serie-servidor-voltou")
+        ok &= diz(not m, f"série com o servidor mudo por 56 s: {len(m)} travada(s)")
         for _ in range(4):
             if acha(tela(), r"^Filmes \(4\)"): break
             sh("input keyevent 4"); time.sleep(3)

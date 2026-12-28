@@ -64,10 +64,10 @@ class H(http.server.BaseHTTPRequestHandler):
             with open(arq, "rb") as f:
                 f.seek(ini); r = fim - ini + 1
                 while r > 0 and (b := f.read(min(65536, r))):
-                    # Série: servidor instável. 15 s bom, depois 55 s mudo. Quem guarda só 40 s de vídeo trava aqui.
+                    # Série: servidor instável. 40 s bom, depois 56 s mudo. Quem guarda só 40 s de vídeo trava aqui.
                     if serie:
                         H.comeco = H.comeco or time.time(); d = time.time() - H.comeco
-                        if 15 < d < 70: anota("SERIE_MUDA", f.tell()); time.sleep(70 - d)
+                        if 40 < d < 96: anota("SERIE_MUDA", f.tell()); time.sleep(96 - d)
                     self.wfile.write(b); r -= len(b)
             return
         anota("404", self.path.replace(SENHA, "***")); self.corpo(b"", cod=404)
