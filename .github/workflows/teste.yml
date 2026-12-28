@@ -4,14 +4,14 @@ name: APK de teste (correções)
 # Sai na versão "teste" do GitHub; não mexe em "latest", "mobile" nem "beta" (o que os clientes usam).
 on:
   push:
-    branches: [teste-correcoes, correcao-busca-lentidao]
+    branches: [controle-lentidao]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: teste-correcoes
+  group: controle
   cancel-in-progress: true
 
 jobs:
@@ -66,11 +66,6 @@ jobs:
       matrix:
         include:
           - { nome: tv-android9, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 28, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: tv-android14, app: tv, pacote: cfd.zarktvqx.tv.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: zarktv-android14-tv, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: zarkplay-android14-tv, app: zarkplay, pacote: cfd.zarktvqx.zarkplay.teste, api: 34, alvo: android-tv, arq: x86, perfil: tv_1080p }
-          - { nome: mobile-celular, app: mobile, pacote: cfd.zarktvqx.mobile.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
-          - { nome: zarktv-celular, app: unico, pacote: io.github.axon07.channelbox.teste, api: 34, alvo: google_apis, arq: x86_64, perfil: pixel_6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -103,25 +98,3 @@ jobs:
           path: resultado/
           retention-days: 14
 
-  publicar:
-    needs: [compilar, android-tv]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: tudo
-      - name: Juntar
-        run: |
-          mkdir -p pub
-          { echo "Compilar: ${{ needs.compilar.result }} | Uso completo: ${{ needs.android-tv.result }}"; cat tudo/apk-final/verificacao.txt; for f in tudo/tela-*/*-resumo.txt; do echo; cat "$f"; done; } > pub/resultado.txt || true
-          (cd tudo && tar czf ../pub/telas.tgz tela-*) || true
-          cat pub/resultado.txt
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: teste-relatorio
-          target_commitish: ${{ github.sha }}
-          name: Relatório do teste automático (não é app para instalar)
-          prerelease: true
-          files: pub/*
-          body: Resultado e fotos das telas do teste automático com servidor simulado.

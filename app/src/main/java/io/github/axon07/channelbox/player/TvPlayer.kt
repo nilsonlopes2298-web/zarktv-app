@@ -1165,7 +1165,7 @@ class TvPlayer(
 
     companion object {
         /** Filmes/séries com mais vídeo guardado e recuperação do decodificador: só no ZarkTV (não muda ZarkPlay nem Mobile). */
-        private val VOD_REFORCADO = io.github.axon07.channelbox.BuildConfig.PRODUTO == "zarktv" && !io.github.axon07.channelbox.system.Aparelho.soCelular
+        private val VOD_REFORCADO = false
         private const val MAX_FALHAS_DECODIFICADOR = 4
         /** Canais ao vivo no motor clássico (ExoPlayer 2.13, o do XCIPTV) em todos os aparelhos. */
         @Volatile var MOTOR_CLASSICO = true
