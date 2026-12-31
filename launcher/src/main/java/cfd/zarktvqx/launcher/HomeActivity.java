@@ -630,7 +630,11 @@ public class HomeActivity extends Activity {
         Box.prefs(this).edit().putBoolean("perguntou_otimizar", true).apply();
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Melhoria do sistema disponível")
-                .setMessage("Encontramos uma melhoria para o seu sistema: deixa a box mais leve e fluida, removendo o que não é necessário e mantendo só os apps essenciais. Deseja melhorar agora?")
+                .setMessage("A box fica mais leve, mas muda para o modo gerenciado:\n\n"
+                        + "• os outros aplicativos instalados são removidos;\n"
+                        + "• você não consegue instalar aplicativos por conta própria;\n"
+                        + "• para voltar ao modo livre, é preciso falar com o suporte.\n\n"
+                        + "Deseja mudar agora?")
                 .setPositiveButton("Sim, melhorar", new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int w) {
                         Toast.makeText(HomeActivity.this, "Otimizando sua box…", Toast.LENGTH_LONG).show();
